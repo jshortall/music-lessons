@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.log
+.firebase/
+functions/.secret.local
+functions/.env.*
+.env.*.local
+
+# Python venvs (big: ML libraries for scripts/video)
+.venv/
+__pycache__/

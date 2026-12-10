@@ -1,0 +1,102 @@
+# Music Lessons
+
+A singing app for kids: pick your profile, sing into the microphone, and watch your voice line hit (or miss) the notes as they scroll by, like the old Wii and SingStar singing games. A grown-up signs in with Google, sets a PIN, adds a profile for each kid and picks which songs each one can sing.
+
+Built with Lit + Vite, Firebase Auth / Firestore / Storage / Hosting, and one pair of Cloud Functions.
+
+## Run it locally
+
+```sh
+npm install
+npm run dev        # Firebase emulators + Vite on http://127.0.0.1:5174
+```
+
+Click **Use the test parent** to sign in on the emulator. Nothing touches the cloud.
+
+```sh
+npm test           # unit tests (vitest) + Firestore/Storage rules tests (emulators)
+npm run typecheck
+npm run build
+```
+
+The microphone needs `localhost` or HTTPS, so a phone on the LAN can't sing against the dev server over plain http.
+
+## How it works
+
+| Part | Where |
+| --- | --- |
+| Pitch detection (McLeod method via `pitchy`, about 60 frames/s, behind a 1.6 kHz low-pass so breathy voices still register) | `src/instruments/singing/pitch.js` |
+| Scoring: octave folding, graded per-age credit, golden notes, stars, plus a separate effort score | `src/instruments/singing/scoring.js` |
+| Grown-ups' sound check: speaker-to-mic delay and whether the mic hears the guide melody | `src/instruments/singing/calibrate.js` |
+| Per-device settings (timing, mic threshold, guide level, sound check) in localStorage | `src/device.js` |
+| Scrolling note lane (canvas) | `src/instruments/singing/lane.js` |
+| Playback: MIDI through `spessasynth_lib` + GeneralUser GS SoundFont, or an MP3 | `src/instruments/singing/player.js` |
+| Built-in songs (public domain) and their notation | `src/instruments/singing/songs/` |
+| Importers: karaoke MIDI (.kar) and UltraStar .txt | `src/instruments/singing/import/` |
+| UltraStar search (usdb.animux.de, with your own account) | `functions/src/usdb.js` |
+
+Age bands (full credit within / no credit beyond, in semitones): **Under 6**: 1 / 2.5, very forgiving, the kid's avatar floats at their pitch. **6–9**: 0.5 / 1.75. **10–13**: 0.3 / 1.25, with the octave, cents sharp/flat and a % score. Singing an octave higher or lower than the song always counts. The results screen also shows effort ("You sang every line!"), separately from accuracy.
+
+While singing:
+- **Key**: ▲▼ (or arrow keys) move an octave, ♯♭ (Shift+arrows) a half step. Saved per kid.
+- **Speed**: 🐢/🐇 (or `[` `]`) from 50% to 125%. Saved per kid and song. MP3s keep their pitch.
+- **Note names**: 🎵 switches between letters (C D E), Do Re Mi (fixed do) and off. Saved per kid, also set in the kid's profile. Each bar shows its note, and a badge next to the voice shows the note being sung, green when it matches.
+- **Guide**: loud / soft / off. Starts soft (or quieter if the sound check found the mic picks it up) and is remembered per device.
+- The first note plays during the count-in, so every song starts in the right key.
+- Long notes show a 🌊 steadiness meter.
+
+The first time a kid sings on a device there's a mic check (a moment of quiet, then a long "laaa") that sets how loud counts as singing in that room. Grown-ups can re-run it, and run the **sound check**, in Settings → This device.
+
+Exercises: **Match the Note** (hear a note, sing it back), **Echo Me** (copy short phrases), **Hold It Steady**. In the song notation, `@` marks a note the app plays for the kid to copy (not scored), and `guide: 'off'` starts the song with the guide off.
+
+Other instruments can be added later as siblings of `src/instruments/singing/`.
+
+### Adding songs
+
+- **Built-in:** add an entry to `src/instruments/singing/songs/builtin.js` (kids' songs) or `seasonal.js` (carols and hymns); the notation is described in `notation.js`. Take the melody from a published public-domain score: `scripts/lily2song.py` converts LilyPond (Wikipedia/Mutopia) and `scripts/midi-melody.mjs` reads MIDI. `scripts/README.md` lists where each built-in melody came from.
+- **Karaoke MIDI:** Grown-ups → Add songs → drop a `.kar` file (or a `.mid` that has lyric events). The melody track is detected automatically, and you can change it in the preview.
+- **UltraStar:** drop the `.txt` together with the song's MP3, or search for it in the app (see below). Without an MP3, a piano plays the melody.
+
+### Songs from videos
+
+`scripts/video/video2song.sh` turns a sing-along video (lyrics on screen) into an UltraStar chart plus
+separate music and singer MP3s; see [scripts/video/README.md](scripts/video/README.md). Imported with a
+singer track, the Guide button controls the original singer's volume.
+
+### UltraStar search setup
+
+usdb.animux.de has no API, and downloads need a (free) account. The Cloud Functions log in with **your** account:
+
+```sh
+firebase functions:secrets:set USDB_USER
+firebase functions:secrets:set USDB_PASSWORD
+```
+
+For the emulator, put `USDB_USER=...` and `USDB_PASSWORD=...` in `functions/.secret.local` (gitignored). The scraper is in `functions/src/usdb.js`; if the site changes, only that file needs fixing.
+
+There's no in-app MIDI search: BitMidi blocks server requests with a Cloudflare check, and most of its files have no lyrics. The MIDI tab opens a web search instead.
+
+## Deploy
+
+The config for the real project goes in `.env.production.local` (gitignored):
+
+```
+VITE_FIREBASE_API_KEY=...
+VITE_FIREBASE_AUTH_DOMAIN=<project>.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=<project>
+VITE_FIREBASE_APP_ID=...
+VITE_FIREBASE_STORAGE_BUCKET=<project>.firebasestorage.app
+```
+
+```sh
+npm run build
+firebase deploy --project <project> --only hosting,firestore            # free (Spark) plan
+firebase deploy --project <project> --only hosting,firestore,storage,functions   # needs Blaze
+```
+
+On the free plan, everything works except importing files (Storage) and UltraStar search (Functions).
+
+## Credits
+
+- [GeneralUser GS](https://www.schristiancollins.com/generaluser) SoundFont by S. Christian Collins (license in `public/soundfont/`).
+- [spessasynth_lib](https://github.com/spessasus/spessasynth_lib) (Apache-2.0), [pitchy](https://github.com/ianprime0509/pitchy) (MIT), [Lit](https://lit.dev).

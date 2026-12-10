@@ -1,0 +1,11 @@
+rules_version = '2';
+// Song files (MIDI, UltraStar text, MP3) live under families/{uid}/files/.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /families/{familyId}/files/{fileName} {
+      allow read, delete: if request.auth != null && request.auth.uid == familyId;
+      allow create, update: if request.auth != null && request.auth.uid == familyId
+        && request.resource.size < 30 * 1024 * 1024;
+    }
+  }
+}

@@ -1,0 +1,16 @@
+rules_version = '2';
+// Each parent's Google account owns one family: families/{their uid}/...
+// Kids use the parent's signed-in session; the parent PIN is a UI lock, not a security boundary.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(familyId) {
+      return request.auth != null && request.auth.uid == familyId;
+    }
+    match /families/{familyId} {
+      allow read, write: if isOwner(familyId);
+      match /{document=**} {
+        allow read, write: if isOwner(familyId);
+      }
+    }
+  }
+}

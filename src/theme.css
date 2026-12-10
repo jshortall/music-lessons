@@ -1,0 +1,35 @@
+/* Bright, friendly colors with big touch targets. */
+:root {
+  --bg: #F6F3FF;
+  --bg-deep: #1C1640;
+  --card: #FFFFFF;
+  --card-border: #E7E1FA;
+  --shadow: 0 2px 4px rgba(40, 20, 90, 0.06), 0 8px 24px rgba(40, 20, 90, 0.08);
+  --text: #221B3A;
+  --text-light: #6B6489;
+  --text-subdued: #9A94B5;
+  --primary: #6C4BE0;
+  --primary-dark: #5434C4;
+  --primary-soft: #EDE7FF;
+  --ring: rgba(108, 75, 224, 0.4);
+  --on: #22C55E;
+  --on-soft: #DCFCE7;
+  --off: #F59E0B;
+  --off-soft: #FEF3C7;
+  --danger: #E5484D;
+  --gold: #FFC93C;
+  --radius: 14px;
+  --font: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 17px;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+music-app { display: block; min-height: 100%; }
