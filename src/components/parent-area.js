@@ -39,6 +39,7 @@ export class ParentArea extends LitElement {
     pinError: { state: true },
     newPin: { state: true },
     editing: { state: true },
+    kidNotice: { state: true },
     history: { state: true },
     message: { state: true },
     checkStatus: { state: true },
@@ -98,6 +99,8 @@ export class ParentArea extends LitElement {
     this.newPin = null;
     /** @type {(Partial<Kid> & { isNew?: boolean }) | null} */
     this.editing = null;
+    /** Result of the last profile save, shown above the list. @type {{ text: string, error?: boolean } | null} */
+    this.kidNotice = null;
     /** @type {Record<string, Session[]>} */
     this.history = {};
     this.message = '';
@@ -187,16 +190,18 @@ export class ParentArea extends LitElement {
       <section class="card">
         <div class="row"><h3 class="grow">Profiles</h3>
           <button class="primary" @click=${() => {
+            this.kidNotice = null;
             this.editing = { isNew: true, name: '', avatar: KID_AVATARS[store.kids.length % KID_AVATARS.length], color: KID_COLORS[store.kids.length % KID_COLORS.length], ageBand: 'early' };
           }}>+ Add a kid</button>
         </div>
+        ${this.kidNotice ? html`<p class=${this.kidNotice.error ? 'error' : 'ok'} role="status">${this.kidNotice.text}</p>` : nothing}
         ${store.kids.length ? '' : html`<p class="muted">No profiles yet.</p>`}
         ${store.kids.map((k) => html`
           <div class="kid-row">
             <div class="face" style="background:${k.color}">${k.avatar}</div>
             <div class="grow"><strong>${k.name}</strong><div class="muted hint">${LEVELS[k.ageBand].label} · ${k.allowedSongIds.length} songs ·
               ${kidInstruments(k).map((i) => INSTRUMENTS[i].label).join(', ')}${k.chords && kidInstruments(k).some((i) => i !== 'voice') ? ' (with chords)' : ''}</div></div>
-            <button @click=${() => { this.editing = { ...k }; }}>Edit</button>
+            <button @click=${() => { this.kidNotice = null; this.editing = { ...k }; }}>Edit</button>
           </div>`)}
       </section>
       ${this.editing ? this.renderKidEditor(this.editing) : nothing}`;
@@ -269,16 +274,32 @@ export class ParentArea extends LitElement {
       instruments: kidInstruments(/** @type {Kid} */ (k)), chords: !!k.chords, ...(k.noteNames ? { noteNames: k.noteNames } : {}),
       ...(k.waitMode != null ? { waitMode: k.waitMode } : {}),
     };
-    if (k.isNew) await store.addKid(data);
-    else if (k.id) await store.updateKid(k.id, data);
+    // Don't wait for the server: with the offline cache, the write promise only settles once the
+    // server confirms, which can take a long time (or never, offline). The list updates right away
+    // from the local cache, so close the form now and reopen it if the write is rejected.
+    const write = k.isNew ? store.addKid(data) : k.id ? store.updateKid(k.id, data) : null;
     this.editing = null;
+    this.kidNotice = { text: k.isNew ? `Added ${data.name}.` : `Saved ${data.name}.` };
+    try {
+      await write;
+    } catch (err) {
+      console.error('Saving profile failed', err);
+      this.editing = k;
+      this.kidNotice = { text: `Couldn't save ${data.name}: ${/** @type {Error} */ (err).message}`, error: true };
+    }
   }
 
   /** @param {Kid} k */
   async deleteKid(k) {
     if (!confirm(`Delete ${k.name}'s profile and history?`)) return;
-    await store.deleteKid(k.id);
     this.editing = null;
+    this.kidNotice = { text: `Deleted ${k.name}.` };
+    try {
+      await store.deleteKid(k.id);
+    } catch (err) {
+      console.error('Deleting profile failed', err);
+      this.kidNotice = { text: `Couldn't delete ${k.name}: ${/** @type {Error} */ (err).message}`, error: true };
+    }
   }
 
   // --- Songs ---
