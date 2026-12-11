@@ -4,6 +4,8 @@ import { auth, logOut, signIn, signInTestUser, usingEmulators } from '../firebas
 import { store, StoreController } from '../store';
 import { shared } from '../styles';
 import { go, parseRoute } from '../router';
+import { defaultPlay, parsePlay, playKey, playOptions } from '../instruments/play.js';
+import { hasTwoInputs } from '../device.js';
 import './kid-picker.js';
 import './song-list.js';
 
@@ -13,7 +15,7 @@ import './song-list.js';
  * Routes (in the URL hash, so the browser's back button works on phones and tablets):
  *   #/                         kid picker
  *   #/kid/<kidId>              that kid's songs
- *   #/kid/<kidId>/sing/<song>  singing
+ *   #/kid/<kidId>/sing/<song>[/<play>]  singing or playing (play: "voice", "guitar", "loog-chords", "guitar-chords-sing"…)
  *   #/parent[/<tab>]           parent area (PIN locked)
  */
 export class MusicApp extends LitElement {
@@ -72,7 +74,12 @@ export class MusicApp extends LitElement {
         const song = store.song(r.songId);
         if (!song || !kid.allowedSongIds.includes(song.id)) { go(`#/kid/${encodeURIComponent(kid.id)}`); return html``; }
         if (!customElements.get('sing-screen')) { void import('./sing-screen.js').then(() => this.requestUpdate()); return this.spinner(); }
-        return html`<sing-screen .kid=${kid} .song=${song}></sing-screen>`;
+        // Only ways this kid may play this song; anything else (an old link, a setting turned off) falls back.
+        const device = { twoInputs: hasTwoInputs() };
+        const asked = parsePlay(r.play);
+        const play = asked && playOptions(kid, song, device).some((p) => playKey(p) === playKey(asked)) ? asked : defaultPlay(kid, song, device);
+        if (!play) { go(`#/kid/${encodeURIComponent(kid.id)}`); return html``; }
+        return html`<sing-screen .kid=${kid} .song=${song} .play=${play}></sing-screen>`;
       }
       return html`<song-list .kid=${kid}></song-list>`;
     }

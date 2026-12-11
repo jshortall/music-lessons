@@ -11,8 +11,8 @@ import { fit } from './notation.js';
 // --- Christmas ---
 
 /** Jingle Bells refrain: Commons "Jingle Bells refrain vector.mid" (public domain), key G. */
-const jingleA = 'Jin-=B4:0.5 gle=B4:0.5 bells=B4 jin-=B4:0.5 gle=B4:0.5 bells=B4 jin-=B4:0.5 gle=D5:0.5 all=G4:0.75 the=A4:0.25 way=B4:2';
-const jingleRide = 'Oh=C5:0.5 what=C5:0.5 fun=C5:0.75 it=C5:0.25 is=C5:0.5 to=B4:0.5 ride=B4:0.5 in=B4:0.25 a=B4:0.25';
+const jingleA = '[G]Jin-=B4:0.5 gle=B4:0.5 bells=B4 jin-=B4:0.5 gle=B4:0.5 bells=B4 jin-=B4:0.5 gle=D5:0.5 all=G4:0.75 the=A4:0.25 way=B4:2';
+const jingleRide = '[C]Oh=C5:0.5 what=C5:0.5 fun=C5:0.75 it=C5:0.25 [G]is=C5:0.5 to=B4:0.5 ride=B4:0.5 in=B4:0.25 a=B4:0.25';
 
 /** Deck the Halls: Commons "Deck the Halls.mid" (CC0), key D. */
 const deckLine = 'A4:1.5 G4:0.5 F#4 E4 D4 E4 F#4 D4';
@@ -21,10 +21,10 @@ const fa9 = 'Fa la la la la la la la la';
 
 /** We Wish You a Merry Christmas: Commons "We Wish You A Merry Christmas.mid" (CC0), key G, 3/4. */
 const wishTune = [
-  'D4 G4 G4:0.5 A4:0.5 G4:0.5 F#4:0.5 E4 E4',
-  'E4 A4 A4:0.5 B4:0.5 A4:0.5 G4:0.5 F#4 D4',
-  'F#4 B4 B4:0.5 C5:0.5 B4:0.5 A4:0.5 G4 E4',
-  'D4:0.5 D4:0.5 E4 A4 F#4 G4:2',
+  'D4 [G]G4 G4:0.5 A4:0.5 G4:0.5 F#4:0.5 [C]E4 E4',
+  'E4 [A7]A4 A4:0.5 B4:0.5 A4:0.5 G4:0.5 [D]F#4 D4',
+  'F#4 [B7]B4 B4:0.5 C5:0.5 B4:0.5 A4:0.5 [Em]G4 E4',
+  'D4:0.5 D4:0.5 [C]E4 A4 [D]F#4 [G]G4:2',
 ];
 /** @param {string} line8 @param {string} last @param {boolean} [end] */
 const wishVerse = (line8, last, end = false) => [
@@ -38,10 +38,10 @@ const treeB = 'A4:0.5 G4:0.5 A4:0.5 Bb4 E4 G4 F4 ~:0.5';
 
 /** Away in a Manger (Murray's tune "Mueller"): Wikipedia score, key F, 3/4. */
 const awayTune = [
-  'C5 C5:1.5 Bb4:0.5 A4 A4:1.5 G4:0.5 F4 F4 E4 D4 C4:2',
-  'C4 C4:1.5 D4:0.5 C4 C4 G4 E4 D4 C4 F4 A4:2',
-  'C5 C5:1.5 Bb4:0.5 A4 A4:1.5 G4:0.5 F4 F4 E4 D4 C4:2',
-  'C4 Bb4:1.5 A4:0.5 G4 A4 G4 F4 G4 D4 E4 F4:2',
+  'C5 [F]C5:1.5 Bb4:0.5 A4 A4:1.5 G4:0.5 F4 [Bb]F4 E4 D4 [F]C4:2',
+  'C4 [F]C4:1.5 D4:0.5 C4 [C7]C4 G4 E4 [F]D4 C4 F4 A4:2',
+  'C5 [F]C5:1.5 Bb4:0.5 A4 A4:1.5 G4:0.5 F4 [Bb]F4 E4 D4 [F]C4:2',
+  'C4 [C7]Bb4:1.5 A4:0.5 G4 [F]A4 G4 F4 [C7]G4 D4 E4 [F]F4:2',
 ];
 const awayVerses = [
   ['A- way in a man- ger no crib for a bed', 'the lit- tle Lord Je- sus laid down His sweet head',
@@ -64,10 +64,10 @@ const wencesB = 'E4 D4 E4 F#4 G4:2 G4:2';
 
 /** Amazing Grace (tune: New Britain): Wikipedia score, key G, 3/4. */
 const graceTune = [
-  'D4 G4:2 B4:0.5 ^G4:0.5 B4:2 A4 G4:2 E4 D4:2',
-  'D4 G4:2 B4:0.5 ^G4:0.5 B4:2 A4 D5:2',
-  'B4 D5:1.5 ^B4:0.5 D5:0.5 ^B4:0.5 G4:2 D4 E4:1.5 ^G4:0.5 G4:0.5 ^E4:0.5 D4:2',
-  'D4 G4:2 B4:0.5 ^G4:0.5 B4:2 A4 G4:3',
+  'D4 [G]G4:2 B4:0.5 ^G4:0.5 [G7]B4:2 A4 [C]G4:2 E4 [G]D4:2',
+  'D4 [G]G4:2 B4:0.5 ^G4:0.5 B4:2 A4 [D]D5:2',
+  'B4 [G]D5:1.5 ^B4:0.5 D5:0.5 ^B4:0.5 [G7]G4:2 D4 [C]E4:1.5 ^G4:0.5 G4:0.5 ^E4:0.5 [G]D4:2',
+  'D4 [G]G4:2 B4:0.5 ^G4:0.5 B4:2 [D]A4 [G]G4:3',
 ];
 const graceVerses = [
   ['A- maz- ing grace how sweet the sound', 'that saved a wretch like me', 'I once was lost but now am found', 'was blind but now I see'],
@@ -77,12 +77,12 @@ const graceVerses = [
 
 // Jesus Loves Me (Bradbury, 1862). No full score was reachable; the first two phrases match
 // Hymnary.org's incipit (5332355 6616655), the rest is the standard tune.
-const lovesTune = ['G4 E4 E4 D4 E4 G4 G4:2', 'A4 A4 C5 A4 A4 G4 G4:2', 'G4 E4 E4 D4 E4 G4 G4:2', 'A4 A4 G4 C4 E4 D4 C4:2'];
+const lovesTune = ['[C]G4 E4 E4 D4 E4 G4 G4:2', '[F]A4 A4 C5 A4 A4 [C]G4 G4:2', '[C]G4 E4 E4 D4 E4 G4 G4:2', '[F]A4 A4 [C]G4 C4 E4 [G]D4 [C]C4:2'];
 const lovesRefrain = [
-  fit('G4:2 E4 G4 A4 C5:3', 'Yes Je- sus loves me'),
-  fit('A4:2 C5 A4 G4 E4:3', 'Yes Je- sus loves me'),
-  fit('G4:2 E4 G4 A4 C5:3', 'Yes Je- sus loves me'),
-  fit('A4 A4 G4 C4 E4 ^D4 *C4:2', 'the Bi- ble tells me so'),
+  fit('[C]G4:2 E4 G4 [F]A4 C5:3', 'Yes Je- sus loves me'),
+  fit('[F]A4:2 C5 A4 [C]G4 E4:3', 'Yes Je- sus loves me'),
+  fit('[C]G4:2 E4 G4 [F]A4 C5:3', 'Yes Je- sus loves me'),
+  fit('[F]A4 A4 [C]G4 C4 E4 [G]^D4 [C]*C4:2', 'the Bi- ble tells me so'),
 ];
 
 /** @type {SongSource[]} */
@@ -91,9 +91,9 @@ export const SEASONAL = [
     slug: 'jingle-bells', title: 'Jingle Bells', emoji: '🛷', bpm: 120, countIn: 4, category: 'christmas',
     lines: [
       jingleA,
-      `${jingleRide} one--=B4:0.5 horse=A4:0.5 o-=A4:0.5 pen=B4:0.5 sleigh=A4 Oh=D5`,
+      `${jingleRide} [A7]one--=B4:0.5 horse=A4:0.5 o-=A4:0.5 pen=B4:0.5 [D7]sleigh=A4 Oh=D5`,
       jingleA,
-      `${jingleRide} one--=D5:0.5 horse=D5:0.5 o-=C5:0.5 pen=A4:0.5 *sleigh=G4:2`,
+      `${jingleRide} [D7]one--=D5:0.5 horse=D5:0.5 o-=C5:0.5 pen=A4:0.5 [G]*sleigh=G4:2`,
     ],
   },
   {
@@ -120,14 +120,14 @@ export const SEASONAL = [
     // Gruber's tune as sung today (Wikipedia's "contemporary version"), moved from D to A, 6/8.
     slug: 'silent-night', title: 'Silent Night', emoji: '🌙', bpm: 72, countIn: 3, category: 'christmas',
     lines: [
-      'Si-=E4:0.75 +=F#4:0.25 lent=E4:0.5 night=C#4:1.5',
+      '[A]Si-=E4:0.75 +=F#4:0.25 lent=E4:0.5 night=C#4:1.5',
       'ho-=E4:0.75 +=F#4:0.25 ly=E4:0.5 night=C#4:1.5',
-      'All=B4 is=B4:0.5 calm=G#4:1.5',
-      'all=A4 is=A4:0.5 bright=E4:1.5',
-      'Round=F#4 yon=F#4:0.5 Vir-=A4:0.75 +=G#4:0.25 gin=F#4:0.5 Mo-=E4:0.75 ther=F#4:0.25 and=E4:0.5 Child=C#4:1.5',
-      'Ho-=F#4 ly=F#4:0.5 In-=A4:0.75 fant=G#4:0.25 so=F#4:0.5 ten-=E4:0.75 der=F#4:0.25 and=E4:0.5 mild=C#4:1.5',
-      'Sleep=B4 in=B4:0.5 hea-=D5:0.75 ven-=B4:0.25 ly=G#4:0.5 peace=A4:1.5 +=C#5 ~:0.5',
-      'Sleep=A4:0.75 +=E4:0.25 in=C#4:0.5 hea-=E4:0.75 ven-=D4:0.25 ly=B3:0.5 *peace=A3:2.5',
+      '[E7]All=B4 is=B4:0.5 calm=G#4:1.5',
+      '[A]all=A4 is=A4:0.5 bright=E4:1.5',
+      '[D]Round=F#4 yon=F#4:0.5 Vir-=A4:0.75 +=G#4:0.25 gin=F#4:0.5 [A]Mo-=E4:0.75 ther=F#4:0.25 and=E4:0.5 Child=C#4:1.5',
+      '[D]Ho-=F#4 ly=F#4:0.5 In-=A4:0.75 fant=G#4:0.25 so=F#4:0.5 [A]ten-=E4:0.75 der=F#4:0.25 and=E4:0.5 mild=C#4:1.5',
+      '[E7]Sleep=B4 in=B4:0.5 hea-=D5:0.75 ven-=B4:0.25 ly=G#4:0.5 [A]peace=A4:1.5 +=C#5 ~:0.5',
+      '[A]Sleep=A4:0.75 +=E4:0.25 in=C#4:0.5 [E7]hea-=E4:0.75 ven-=D4:0.25 ly=B3:0.5 [A]*peace=A3:2.5',
     ],
   },
   {
@@ -230,10 +230,10 @@ export const SEASONAL = [
     // Tune "Old Hundredth": Wikipedia score, key G.
     slug: 'doxology', title: 'Doxology (Praise God from Whom All Blessings Flow)', emoji: '🙏', bpm: 120, countIn: 4, category: 'hymn',
     lines: [
-      fit('G4:2 G4 F#4 E4 D4 G4:2 A4:2 B4:2', 'Praise God from whom all bless- ings flow'),
-      fit('B4:2 B4 B4 A4 G4 C5:2 B4:2 A4:2', 'Praise Him all crea- tures here be- low'),
-      fit('G4:2 A4 B4 A4 G4 E4:2 F#4:2 G4:2', "Praise Him a- bove ye heav'n- ly host"),
-      fit('D5:2 B4:2 G4:2 A4 C5 B4:2 A4:2 *G4:4', 'Praise Fa- ther Son and Ho- ly Ghost'),
+      fit('[G]G4:2 G4 [D]F#4 [Em]E4 [D]D4 [G]G4:2 [D]A4:2 [G]B4:2', 'Praise God from whom all bless- ings flow'),
+      fit('[G]B4:2 B4 B4 [D]A4 [G]G4 [C]C5:2 [G]B4:2 [D]A4:2', 'Praise Him all crea- tures here be- low'),
+      fit('[G]G4:2 [D]A4 [G]B4 [D]A4 [G]G4 [C]E4:2 [D]F#4:2 [G]G4:2', "Praise Him a- bove ye heav'n- ly host"),
+      fit('[G]D5:2 B4:2 G4:2 [D]A4 [C]C5 [G]B4:2 [D]A4:2 [G]*G4:4', 'Praise Fa- ther Son and Ho- ly Ghost'),
     ],
   },
   {

@@ -1,7 +1,12 @@
 import { parsePitch } from '../song-model.js';
+import { transposeChord } from '../../guitar/fretboard.js';
+
+/** Chords written with sharps or flats stay as written unless the song is transposed. @param {string} name @param {number} by */
+const transposeName = (name, by) => (by ? transposeChord(name, by) : name);
 
 /** @typedef {import('../../../types').Note} Note */
 /** @typedef {import('../../../types').Song} Song */
+/** @typedef {import('../../../types').Chord} Chord */
 
 /**
  * A hand-written song. Each line is a list of `lyric=pitch[:beats]` tokens:
@@ -12,6 +17,7 @@ import { parsePitch } from '../song-model.js';
  * - `~:2` a two-beat rest
  * - `*` before the lyric marks a golden note (`*star=G4:2`)
  * - `@` before the lyric marks a "listen" note: the app plays it for the kid to copy, and it isn't scored (`@la=C4:2`)
+ * - `[G7]` in front of a token starts a guitar chord there (`[C]Twin-=C4`, `[G]~:2`); it lasts until the next one
  * @typedef {object} SongSource
  * @property {string} slug
  * @property {string} title
@@ -37,14 +43,21 @@ export function parseSong(src) {
   const notes = [];
   /** @type {number[]} */
   const lineStarts = [];
+  /** @type {Chord[]} */
+  const chords = [];
   for (const line of src.lines) {
     const tokens = line.trim().split(/\s+/);
     let lineStart = notes.length;
     for (const tok of tokens) {
-      const m = /^(\*?)(@?)(.+?)(?:=([A-G][#b]?-?\d))?(?::([\d.]+))?$/.exec(tok);
+      const m = /^(?:\[([A-G][#b]?(?:m7|m|7)?)\])?(\*?)(@?)(.+?)(?:=([A-G][#b]?-?\d))?(?::([\d.]+))?$/.exec(tok);
       if (!m) throw new Error(`${src.slug}: bad token "${tok}"`);
-      const [, gold, listen, lyricRaw, pitch, beatsStr] = m;
+      const [, chord, gold, listen, lyricRaw, pitch, beatsStr] = m;
       const beats = beatsStr ? Number(beatsStr) : 1;
+      if (chord) {
+        const prev = chords[chords.length - 1];
+        if (prev) prev.dur = t - prev.t;
+        chords.push({ t, dur: 0, name: transposeName(chord, src.transpose ?? 0) });
+      }
       if (lyricRaw === '~') { t += beats * beat; continue; }
       if (!pitch) throw new Error(`${src.slug}: "${tok}" needs a pitch`);
       let lyric;
@@ -65,6 +78,11 @@ export function parseSong(src) {
     }
     if (notes.length > lineStart) lineStarts.push(lineStart);
   }
+  const lastChord = chords[chords.length - 1];
+  if (lastChord) {
+    const last = notes[notes.length - 1];
+    lastChord.dur = Math.max(last ? last.t + last.dur : t, t) - lastChord.t;
+  }
   return {
     id: `builtin:${src.slug}`,
     title: src.title,
@@ -73,6 +91,7 @@ export function parseSong(src) {
     category: src.category ?? 'kids',
     emoji: src.emoji,
     ...(src.guide ? { guide: src.guide } : {}),
+    ...(chords.length ? { chords } : {}),
     bpm: src.bpm,
     countIn: src.countIn,
     notes,
@@ -83,7 +102,7 @@ export function parseSong(src) {
 
 /**
  * Fits one verse's words onto a tune, so hymns can reuse a tune for every verse.
- * Tune tokens are `pitch[:beats]`; `^pitch` holds the previous syllable over a new pitch,
+ * Tune tokens are `pitch[:beats]`, optionally after a `[chord]`; `^pitch` holds the previous syllable over a new pitch,
  * `*pitch` makes a golden note, and `~:beats` is a rest. Words are space-separated syllables
  * (end one with "-" to join it to the next).
  * @param {string} tune
@@ -92,13 +111,16 @@ export function parseSong(src) {
 export function fit(tune, words) {
   const syl = words.trim().split(/\s+/);
   let i = 0;
-  const out = tune.trim().split(/\s+/).map((tok) => {
-    if (tok.startsWith('~')) return tok;
-    if (tok.startsWith('^')) return `+=${tok.slice(1)}`;
+  const out = tune.trim().split(/\s+/).map((whole) => {
+    // A chord in front of a tune token stays in front of the note it becomes.
+    const chord = /^\[[^\]]+\]/.exec(whole)?.[0] ?? '';
+    const tok = whole.slice(chord.length);
+    if (tok.startsWith('~')) return chord + tok;
+    if (tok.startsWith('^')) return `${chord}+=${tok.slice(1)}`;
     const gold = tok.startsWith('*');
     const s = syl[i++];
     if (s === undefined) throw new Error(`Too few words for tune: "${words}"`);
-    return `${gold ? '*' : ''}${s}=${gold ? tok.slice(1) : tok}`;
+    return `${chord}${gold ? '*' : ''}${s}=${gold ? tok.slice(1) : tok}`;
   });
   if (i !== syl.length) throw new Error(`Too many words for tune: "${words}"`);
   return out.join(' ');

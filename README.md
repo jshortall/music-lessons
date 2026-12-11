@@ -49,7 +49,24 @@ The first time a kid sings on a device there's a mic check (a moment of quiet, t
 
 Exercises: **Match the Note** (hear a note, sing it back), **Echo Me** (copy short phrases), **Hold It Steady**. In the song notation, `@` marks a note the app plays for the kid to copy (not scored), and `guide: 'off'` starts the song with the guide off.
 
-Other instruments can be added later as siblings of `src/instruments/singing/`.
+### Guitar and Loog Pro
+
+In a kid's profile, grown-ups tick which instruments they play: **Singing**, **Guitar** and **Loog Pro** (3 strings, G B E), and whether **guitar chords** are allowed. With more than one way to play a song, the kid picks one when they tap it (the last choice is highlighted).
+
+- **Notes:** the melody on the strings, like tab: each note sits on its string with the fret number and note name. The melody moves to the octave that sits best on the instrument. Plucked notes fade, so a moment on the right note gets full credit.
+- **Chords:** chord blocks scroll by with a tick on each beat, with finger charts for the chord now and the next one. The app listens for which notes ring together (`src/instruments/guitar/chroma.js`) and matches them to the chord. At first the song moves to the key with the easiest chords (e.g. F → G). Under 6 plays plain chords (G for G7). Chords are written into the built-in songs with `[G7]` in the notation; imported songs have none yet.
+- **Strum and sing:** chords plus singing, both scored. Needs two inputs on the device (e.g. a USB guitar interface and a headset mic), set in Settings → Inputs on this device.
+- A **tuner** is on the start screen, and the first guitar song on a device runs a short "play a string" check that sets how loud counts as playing.
+
+Guitars play into the microphone or a USB interface (Settings → Inputs on this device). An unplugged electric guitar is very quiet to a mic, so it works best through the interface.
+
+| Part | Where |
+| --- | --- |
+| Strings, fingering, chord names and shapes | `src/instruments/guitar/fretboard.js` |
+| Chord detection | `src/instruments/guitar/chroma.js` |
+| Chord and guitar-note scoring | `src/instruments/guitar/scoring.js` |
+| Tab and chord lanes | `src/instruments/guitar/tab-lane.js`, `chord-lane.js` |
+| Which ways a kid can play a song | `src/instruments/play.js` |
 
 ### Adding songs
 

@@ -18,6 +18,10 @@ const KEY = 'music-lessons.device';
  * @property {number} [micCheckedAt] When the kids' mic check last passed here.
  * @property {number} [guide] Index of the guide level picked last time.
  * @property {SoundCheck} [soundCheck]
+ * @property {string} [voiceInput] Microphone for singing (a device id; unset = the system's default microphone).
+ * @property {string} [instrumentInput] Input for guitars, e.g. a USB guitar interface (unset = same as singing).
+ * @property {number} [instrumentGate] Instrument input level below which it counts as silence, from the play check.
+ * @property {number} [instrumentCheckedAt] When the play check last passed here.
  */
 
 /** @returns {DeviceSettings} */
@@ -34,4 +38,23 @@ export function updateDeviceSettings(patch) {
   const next = { ...deviceSettings(), ...patch };
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* private mode: settings last for this visit only */ }
   return next;
+}
+
+/**
+ * Singing and playing at once needs the voice and the guitar on two different inputs (e.g. a headset mic and a
+ * USB guitar interface): one microphone hearing both can't tell them apart.
+ * @param {DeviceSettings} [dev]
+ */
+export function hasTwoInputs(dev = deviceSettings()) {
+  return !!(dev.voiceInput && dev.instrumentInput && dev.voiceInput !== dev.instrumentInput);
+}
+
+/**
+ * Settings for opening the instrument input. A guitar plugged into an interface is a clean signal with no speaker
+ * in it, so echo cancellation (which can eat guitar notes) is off; through the room mic it works like singing.
+ * @param {DeviceSettings} dev @param {boolean} headphones
+ */
+export function instrumentInputOptions(dev, headphones) {
+  const direct = !!dev.instrumentInput && dev.instrumentInput !== dev.voiceInput;
+  return { deviceId: dev.instrumentInput ?? dev.voiceInput, echoCancellation: direct ? false : !headphones };
 }

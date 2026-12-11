@@ -5,7 +5,8 @@ import { go } from '../router';
 import { LEVELS } from '../instruments/singing/scoring.js';
 import { soundCheck, offsetFromRoundTrip, safeGuideIndex, LEAK_LIMIT } from '../instruments/singing/calibrate.js';
 import { unlockAudio } from '../instruments/singing/player.js';
-import { deviceSettings, updateDeviceSettings } from '../device.js';
+import { deviceSettings, updateDeviceSettings, hasTwoInputs } from '../device.js';
+import { INSTRUMENTS, kidInstruments, parsePlay, playLabel } from '../instruments/play.js';
 import { allSections, defaultSectionId, groupBySection, sectionOf } from '../sections.js';
 import './pin-pad.js';
 import './song-import.js';
@@ -14,6 +15,7 @@ import './song-search.js';
 /** @typedef {import('../types').Kid} Kid */
 /** @typedef {import('../types').AgeBand} AgeBand */
 /** @typedef {import('../types').Session} Session */
+/** @typedef {import('../types').InstrumentId} InstrumentId */
 
 const UNLOCK_MS = 10 * 60 * 1000;
 let unlockedUntil = 0;
@@ -40,6 +42,8 @@ export class ParentArea extends LitElement {
     checking: { state: true },
     device: { state: true },
     newSection: { state: true },
+    inputs: { state: true },
+    inputsError: { state: true },
   };
 
   static styles = [shared, css`
@@ -94,6 +98,9 @@ export class ParentArea extends LitElement {
     this.device = deviceSettings();
     /** Name typed for a new song section. */
     this.newSection = '';
+    /** Audio inputs on this device, once listed. @type {MediaDeviceInfo[] | null} */
+    this.inputs = null;
+    this.inputsError = '';
   }
 
   get hasPin() { return !!store.family.pinHash; }
@@ -179,7 +186,8 @@ export class ParentArea extends LitElement {
         ${store.kids.map((k) => html`
           <div class="kid-row">
             <div class="face" style="background:${k.color}">${k.avatar}</div>
-            <div class="grow"><strong>${k.name}</strong><div class="muted hint">${LEVELS[k.ageBand].label} · ${k.allowedSongIds.length} songs</div></div>
+            <div class="grow"><strong>${k.name}</strong><div class="muted hint">${LEVELS[k.ageBand].label} · ${k.allowedSongIds.length} songs ·
+              ${kidInstruments(k).map((i) => INSTRUMENTS[i].label).join(', ')}${k.chords && kidInstruments(k).some((i) => i !== 'voice') ? ' (with chords)' : ''}</div></div>
             <button @click=${() => { this.editing = { ...k }; }}>Edit</button>
           </div>`)}
       </section>
@@ -208,6 +216,24 @@ export class ParentArea extends LitElement {
           </div>
           <div class="muted hint">Under 6: very forgiving, few words. 6–9: encouraging. 10–13: stricter, shows the octave and %.</div>
         </div>
+        <div class="field"><label>Instruments</label>
+          <div class="row">${/** @type {InstrumentId[]} */ (['voice', 'guitar', 'loog']).map((id) => {
+            const on = kidInstruments(/** @type {Kid} */ (k)).includes(id);
+            return html`<label class="row" style="gap:6px"><input type="checkbox" .checked=${on} @change=${(/** @type {Event} */ e) => {
+              const checked = /** @type {HTMLInputElement} */ (e.target).checked;
+              const list = kidInstruments(/** @type {Kid} */ (k)).filter((x) => x !== id);
+              set({ instruments: checked ? [...list, id] : list });
+            }}>${INSTRUMENTS[id].emoji} ${INSTRUMENTS[id].label}</label>`;
+          })}</div>
+          ${k.instruments && !k.instruments.length ? html`<div class="error hint">Pick at least one.</div>` : nothing}
+          <div class="muted hint">Singing counts as an instrument. With more than one, the kid picks how to play when they choose a song. Loog Pro is the 3-string guitar (G B E).</div>
+        </div>
+        ${kidInstruments(/** @type {Kid} */ (k)).some((i) => i !== 'voice') ? html`
+        <div class="field">
+          <label class="row" style="gap:6px"><input type="checkbox" .checked=${!!k.chords}
+            @change=${(/** @type {Event} */ e) => set({ chords: /** @type {HTMLInputElement} */ (e.target).checked })}>Guitar chords</label>
+          <div class="muted hint">Lets them choose between playing the melody notes and strumming chords (on songs that have chords: the built-in kids' songs and some carols and hymns). Under 6 gets simpler chords (G instead of G7).${kidInstruments(/** @type {Kid} */ (k)).includes('voice') ? " With chords, they can also sing while they strum, on a device with a separate guitar input and mic (Settings → This device)." : ''}</div>
+        </div>` : nothing}
         <div class="field"><label>Note names while singing</label>
           <div class="row">${/** @type {const} */ ([['letters', 'C D E'], ['solfege', 'Do Re Mi'], ['off', 'Off']]).map(([v, label]) => html`
             <label class="row" style="gap:6px"><input type="radio" name="names" .checked=${(k.noteNames ?? 'letters') === v} @change=${() => set({ noteNames: v })}>${label}</label>`)}
@@ -215,7 +241,7 @@ export class ParentArea extends LitElement {
           <div class="muted hint">Shown on every note bar, and next to the voice so they can see which note they're singing. Kids can switch it with the 🎵 button.</div>
         </div>
         <div class="row">
-          <button class="primary" ?disabled=${!k.name?.trim()} @click=${() => this.saveKid(k)}>Save</button>
+          <button class="primary" ?disabled=${!k.name?.trim() || (!!k.instruments && !k.instruments.length)} @click=${() => this.saveKid(k)}>Save</button>
           <button @click=${() => { this.editing = null; }}>Cancel</button>
           <span class="grow"></span>
           ${k.isNew ? nothing : html`<button class="danger" @click=${() => this.deleteKid(/** @type {Kid} */ (k))}>Delete profile</button>`}
@@ -225,7 +251,10 @@ export class ParentArea extends LitElement {
 
   /** @param {Partial<Kid> & { isNew?: boolean }} k */
   async saveKid(k) {
-    const data = { name: (k.name ?? '').trim(), avatar: k.avatar ?? '🙂', color: k.color ?? KID_COLORS[0], ageBand: k.ageBand ?? 'early' };
+    const data = {
+      name: (k.name ?? '').trim(), avatar: k.avatar ?? '🙂', color: k.color ?? KID_COLORS[0], ageBand: k.ageBand ?? 'early',
+      instruments: kidInstruments(/** @type {Kid} */ (k)), chords: !!k.chords, ...(k.noteNames ? { noteNames: k.noteNames } : {}),
+    };
     if (k.isNew) await store.addKid(data);
     else if (k.id) await store.updateKid(k.id, data);
     this.editing = null;
@@ -341,10 +370,11 @@ export class ParentArea extends LitElement {
           <div class="row"><div class="face" style="background:${k.color}">${k.avatar}</div><h3 class="grow">${k.name}</h3>
             <span class="muted hint">${sessions.length ? `${sessions.length} recent` : 'No singing yet'}</span></div>
           ${sessions.length ? html`<div class="scroll"><table>
-            <thead><tr><th>When</th><th>Song</th><th>Stars</th><th>On pitch</th></tr></thead>
+            <thead><tr><th>When</th><th>Song</th><th>How</th><th>Stars</th><th>Score</th></tr></thead>
             <tbody>${sessions.map((s) => html`<tr>
               <td>${s.at ? s.at.toDate().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}</td>
-              <td>${s.songTitle}</td><td>${'⭐'.repeat(s.stars)}</td><td>${Math.round(s.score * 100)}%</td>
+              <td>${s.songTitle}</td><td>${playLabel(parsePlay(s.play) ?? { instrument: 'voice', chords: false, sing: false })}</td>
+              <td>${'⭐'.repeat(s.stars)}</td><td>${Math.round(s.score * 100)}%${s.singScore != null ? html` <span class="muted hint">(singing ${Math.round(s.singScore * 100)}%)</span>` : nothing}</td>
             </tr>`)}</tbody></table></div>` : nothing}
         </section>`;
     })}`;
@@ -395,7 +425,12 @@ export class ParentArea extends LitElement {
           <button @click=${() => { this.device = updateDeviceSettings({ micCheckedAt: undefined }); this.checkStatus = 'The mic check will run before the next song.'; }}>Redo the kids' mic check</button>
           ${dev.micCheckedAt ? html`<span class="muted hint">Last passed ${new Date(dev.micCheckedAt).toLocaleDateString()}</span>` : nothing}
         </div>
+        <div class="row">
+          <button @click=${() => { this.device = updateDeviceSettings({ instrumentCheckedAt: undefined }); this.checkStatus = 'The guitar check will run before the next guitar song.'; }}>Redo the guitar check</button>
+          ${dev.instrumentCheckedAt ? html`<span class="muted hint">Last passed ${new Date(dev.instrumentCheckedAt).toLocaleDateString()}</span>` : nothing}
+        </div>
       </section>
+      ${this.renderInputs()}
       <section class="card">
         <h3>PIN</h3>
         <div class="row">
@@ -407,6 +442,50 @@ export class ParentArea extends LitElement {
         <h3>Account</h3>
         <div class="row"><button @click=${() => this.dispatchEvent(new CustomEvent('sign-out', { bubbles: true, composed: true }))}>Sign out</button></div>
       </section>`;
+  }
+
+  /** Which input is the singing mic and which is the guitar, on this device. */
+  renderInputs() {
+    const dev = this.device;
+    const inputs = this.inputs;
+    const name = (/** @type {string | undefined} */ id) => (id ? inputs?.find((d) => d.deviceId === id)?.label || 'A chosen input' : '');
+    /** @param {'voiceInput' | 'instrumentInput'} key @param {string} defaultLabel */
+    const picker = (key, defaultLabel) => html`
+      <select id=${key} @change=${(/** @type {Event} */ e) => {
+        const v = /** @type {HTMLSelectElement} */ (e.target).value;
+        // A new guitar input needs its own level check.
+        this.device = updateDeviceSettings({ [key]: v || undefined, ...(key === 'instrumentInput' ? { instrumentCheckedAt: undefined } : {}) });
+      }}>
+        <option value="" ?selected=${!dev[key]}>${defaultLabel}</option>
+        ${(inputs ?? []).map((d) => html`<option value=${d.deviceId} ?selected=${dev[key] === d.deviceId}>${d.label || 'Microphone'}</option>`)}
+        ${dev[key] && !inputs?.some((d) => d.deviceId === dev[key]) ? html`<option value=${/** @type {string} */ (dev[key])} selected>${inputs ? 'Not plugged in' : 'Chosen earlier'}</option>` : nothing}
+      </select>`;
+    return html`
+      <section class="card">
+        <h3>Inputs on this device</h3>
+        <p class="muted hint">Guitars can play into the microphone, or into a USB guitar interface for a cleaner signal (an unplugged electric guitar is very quiet to a mic, so it works best through the interface). To sing and play at the same time, the guitar and the voice need separate inputs, e.g. the interface for the guitar and a headset mic for the voice.</p>
+        ${inputs ? nothing : html`<div class="row"><button @click=${this.listInputs}>Find inputs</button><span class="muted hint">The browser asks for the microphone first, so it can show their names.</span></div>`}
+        ${this.inputsError ? html`<p class="error hint">${this.inputsError}</p>` : nothing}
+        <div class="field"><label for="voiceInput">🎤 Singing</label>${picker('voiceInput', "This device's microphone")}</div>
+        <div class="field"><label for="instrumentInput">🎸 Guitar</label>${picker('instrumentInput', 'Same as singing')}</div>
+        <div class="muted hint">${hasTwoInputs(dev)
+          ? html`<span class="ok">✓ Kids can sing and strum chords at the same time on this device.</span>`
+          : dev.instrumentInput && !dev.voiceInput
+            ? 'To sing and play at once, also pick the singing mic (e.g. the headset) above, so the two can never be the same input.'
+            : 'Singing while playing is off on this device: it needs two different inputs.'}</div>
+      </section>`;
+  }
+
+  async listInputs() {
+    this.inputsError = '';
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((t) => t.stop());
+      this.inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+    } catch (e) {
+      const err = /** @type {Error} */ (e);
+      this.inputsError = err.name === 'NotAllowedError' ? 'The microphone is blocked for this site.' : err.message;
+    }
   }
 
   async runSoundCheck() {

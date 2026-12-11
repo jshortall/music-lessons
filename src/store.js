@@ -242,14 +242,27 @@ class Store extends EventTarget {
 
   /**
    * @param {string} kidId
-   * @param {{ songId: string, songTitle: string, score: number, stars: number, effort?: number, speed?: number }} result
+   * @param {{ songId: string, songTitle: string, score: number, stars: number, effort?: number, speed?: number, play?: string, singScore?: number }} result
+   * @param {string} [best] Key for best stars (default: the song id, for singing).
    */
-  async recordSession(kidId, result) {
-    await addDoc(this.col('kids', kidId, 'sessions'), { ...result, at: serverTimestamp() });
-    const prev = this.kid(kidId)?.best?.[result.songId] ?? 0;
+  async recordSession(kidId, result, best = result.songId) {
+    const clean = JSON.parse(JSON.stringify(result)); // Firestore rejects undefined fields
+    await addDoc(this.col('kids', kidId, 'sessions'), { ...clean, at: serverTimestamp() });
+    const prev = this.kid(kidId)?.best?.[best] ?? 0;
     if (result.stars > prev) {
-      await updateDoc(this.ref('kids', kidId), new FieldPath('best', result.songId), result.stars);
+      await updateDoc(this.ref('kids', kidId), new FieldPath('best', best), result.stars);
     }
+  }
+
+  /** Remembers how a kid last played a song. @param {string} kidId @param {string} songId @param {string} play */
+  setPlay(kidId, songId, play) {
+    if (this.kid(kidId)?.plays?.[songId] === play) return Promise.resolve();
+    return updateDoc(this.ref('kids', kidId), new FieldPath('plays', songId), play);
+  }
+
+  /** Saves a kid's key change for a song on an instrument. @param {string} kidId @param {string} key @param {number} value */
+  setKidKey(kidId, key, value) {
+    return updateDoc(this.ref('kids', kidId), new FieldPath('keys', key), value);
   }
 
   /** @param {string} kidId @param {number} [max] @returns {Promise<Session[]>} */

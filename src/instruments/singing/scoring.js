@@ -15,6 +15,9 @@ export const LEVELS = /** @type {const} */ ({
 
 /** @typedef {{ exact: number, tolerance: number }} Level */
 
+/** A plucked note fades, so this many seconds on the right note are enough for full credit. */
+export const PLUCK_SECONDS = 0.25;
+
 /**
  * Moves the sung pitch by whole octaves so it's as close as possible to the target.
  * Kids usually sing an octave above songs written for adults; they shouldn't lose points for that.
@@ -59,10 +62,13 @@ export class Scorer {
   /**
    * @param {Note[]} notes
    * @param {AgeBand} band
+   * @param {{ level?: Level & { fullCredit: number }, pluck?: boolean }} [opts] An instrument's own strictness;
+   *   pluck: notes fade after they're played (guitar), so a short time on the note is enough.
    */
-  constructor(notes, band) {
+  constructor(notes, band, { level, pluck = false } = {}) {
     this.notes = notes;
-    this.level = LEVELS[band];
+    this.level = level ?? LEVELS[band];
+    this.pluck = pluck;
     /** Seconds on pitch per note. */
     this.hit = new Float64Array(notes.length);
     /** Seconds of samples inside each note (voiced or not). */
@@ -111,7 +117,8 @@ export class Scorer {
   noteCredit(i) {
     const n = this.notes[i];
     if (unscored(n) || n.dur <= 0) return 0;
-    return Math.min(1, this.hit[i] / (n.dur * this.level.fullCredit));
+    const need = n.dur * this.level.fullCredit;
+    return Math.min(1, this.hit[i] / (this.pluck ? Math.min(need, PLUCK_SECONDS) : need));
   }
 
   /**
@@ -142,7 +149,7 @@ export function effortOf(scorer) {
   scorer.notes.forEach((n, i) => {
     if (unscored(n) || n.dur <= 0) return;
     total++;
-    if (scorer.voiced[i] >= n.dur * 0.33) sang++;
+    if (scorer.voiced[i] >= (scorer.pluck ? Math.min(n.dur * 0.33, 0.12) : n.dur * 0.33)) sang++;
   });
   return total ? sang / total : 0;
 }

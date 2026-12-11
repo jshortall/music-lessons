@@ -34,7 +34,7 @@ export class KidPicker extends LitElement {
     return html`
       <main>
         ${kids.length ? html`
-          <h1>Who's singing?</h1>
+          <h1>${kids.some((k) => k.instruments?.some((i) => i !== 'voice')) ? "Who's playing?" : "Who's singing?"}</h1>
           <div class="kids">
             ${kids.map((k) => html`
               <a class="kid" href=${routeTo('kid', k.id)}>

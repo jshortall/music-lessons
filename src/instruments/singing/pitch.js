@@ -1,5 +1,6 @@
 import { PitchDetector } from 'pitchy';
 import { hzToMidi } from './song-model.js';
+import { chroma, CHROMA_FRAME } from '../guitar/chroma.js';
 
 export const FRAME = 2048;
 /**
@@ -52,15 +53,23 @@ export class Microphone {
   /** Recent pitches, for a light median filter that hides single-frame glitches. */
   /** @type {number[]} */ recent = [];
 
+  /** Long-window analyser for chord detection (only when asked for). @type {AnalyserNode | null} */
+  chromaAnalyser = null;
+  /** @type {Float32Array<ArrayBuffer> | null} */ chromaBuffer = null;
+
   /**
    * @param {AudioContext} ctx
-   * @param {{ headphones?: boolean, gate?: number, echoCancellation?: boolean }} [opts] With headphones there's no echo
-   *   to cancel, and cancelling it can blur the voice. `echoCancellation` overrides that (the sound check uses it).
+   * @param {{ headphones?: boolean, gate?: number, echoCancellation?: boolean, deviceId?: string, chords?: boolean }} [opts]
+   *   With headphones there's no echo to cancel, and cancelling it can blur the voice. `echoCancellation` overrides
+   *   that (the sound check uses it, and a guitar plugged into an interface never needs it).
+   *   deviceId: a particular input (a USB guitar interface, a headset mic); default: the system's microphone.
+   *   chords: also listen for chords (`readChroma`).
    */
-  async start(ctx, { headphones = false, gate = DEFAULT_GATE, echoCancellation = !headphones } = {}) {
+  async start(ctx, { headphones = false, gate = DEFAULT_GATE, echoCancellation = !headphones, deviceId, chords = false } = {}) {
     this.gate = gate;
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
+        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
         echoCancellation,
         noiseSuppression: false,
         autoGainControl: false,
@@ -68,6 +77,12 @@ export class Microphone {
       },
     });
     this.source = ctx.createMediaStreamSource(this.stream);
+    if (chords) {
+      this.chromaAnalyser = ctx.createAnalyser();
+      this.chromaAnalyser.fftSize = CHROMA_FRAME;
+      this.chromaBuffer = new Float32Array(CHROMA_FRAME);
+      this.source.connect(this.chromaAnalyser);
+    }
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = FRAME;
     // Two low-pass stages (24 dB/octave) between the mic and the detector.
@@ -97,6 +112,16 @@ export class Microphone {
     return [...this.recent].sort((a, b) => a - b)[this.recent.length >> 1];
   }
 
+  /**
+   * Which notes are sounding (for chords), or null when it's quiet. Call after `read()`, which measures the level.
+   * @returns {Float64Array | null}
+   */
+  readChroma() {
+    if (!this.chromaAnalyser || !this.chromaBuffer || this.rms < this.gate) return null;
+    this.chromaAnalyser.getFloatTimeDomainData(this.chromaBuffer);
+    return chroma(this.chromaBuffer, /** @type {number} */ (this.sampleRate));
+  }
+
   /** Rough input latency in seconds, if the browser reports it. */
   get inputLatency() {
     const s = /** @type {MediaTrackSettings & { latency?: number }} */ (this.stream?.getAudioTracks()[0]?.getSettings() ?? {});
@@ -108,6 +133,7 @@ export class Microphone {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     this.analyser = null;
+    this.chromaAnalyser = null;
     this.source = null;
   }
 }

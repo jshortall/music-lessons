@@ -14,6 +14,14 @@
  */
 
 /**
+ * A chord to strum. Lasts until the next chord.
+ * @typedef {object} Chord
+ * @property {number} t Start time (s).
+ * @property {number} dur Length (s).
+ * @property {string} name "C", "G7", "Am", "F#m", "Bb"…
+ */
+
+/**
  * A song in the app's own format, whatever it was imported from.
  * @typedef {object} Song
  * @property {string} id `builtin:<slug>` or a Firestore id.
@@ -34,9 +42,17 @@
  * @property {number} [transpose] Semitones applied to the melody notes on import (already included in `notes`).
  * @property {string} [emoji] Shown on the song tile.
  * @property {'off'} [guide] Start with the guide melody off (echo exercises).
+ * @property {Chord[]} [chords] Chords for guitar (built-in songs only for now).
  */
 
 /** @typedef {'little' | 'early' | 'older'} AgeBand */
+
+/** @typedef {'voice' | 'guitar' | 'loog'} InstrumentId Singing counts as an instrument. */
+
+/**
+ * How a kid plays one song: e.g. "voice", "guitar" (melody notes), "loog-chords", "guitar-chords-sing" (strum and sing).
+ * @typedef {string} PlayKey
+ */
 
 /**
  * @typedef {object} Kid
@@ -51,6 +67,10 @@
  * @property {number} [transpose] Semitones to move every song up or down for this kid's voice (set while singing).
  * @property {Record<string, number>} [speeds] Song speed per song id (1 = normal), set while singing.
  * @property {import('./instruments/singing/song-model.js').NoteNames} [noteNames] Note names on the bars and the voice (default letters).
+ * @property {InstrumentId[]} [instruments] What this kid plays (default: singing only).
+ * @property {boolean} [chords] Guitar chords are allowed (otherwise guitar plays the melody only).
+ * @property {Record<string, PlayKey>} [plays] The way they last played each song, by song id.
+ * @property {Record<string, number>} [keys] Key change per song on an instrument, by "<songId>|<instrument>".
  */
 
 /**
@@ -79,6 +99,8 @@
  * @property {number} stars 1–5
  * @property {number} [effort] Share of notes sung at all (0–1), separate from accuracy.
  * @property {number} [speed] Song speed it was sung at (1 = normal).
+ * @property {PlayKey} [play] How it was played (missing = singing).
+ * @property {number} [singScore] Singing score when singing and playing at once (0–1).
  * @property {import('firebase/firestore').Timestamp} [at]
  */
 
