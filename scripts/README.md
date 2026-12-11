@@ -31,4 +31,5 @@ syllables were checked against the score's own words where it had them.
 | Joy to the World, O Christmas Tree (O Tannenbaum), Away in a Manger (Mueller), O Come All Ye Faithful, Hark! The Herald Angels Sing, Angels We Have Heard on High | Score in the English Wikipedia article |
 | Good King Wenceslas | Mutopia Project `Anonymous/GoodKingWenceslas` (public domain) |
 | Amazing Grace, Doxology (Old 100th), Holy Holy Holy (Nicaea), Come Thou Fount (Nettleton) | Score in the English Wikipedia article |
+| Guitar and Loog lessons (`src/instruments/guitar/lessons.js`) | Original exercises (open strings, first frets, chord changes, strumming), plus Hot Cross Buns: the standard traditional three-note tune (B A G), in the key used for beginner guitar |
 | Jesus Loves Me | No full score was reachable. The first two phrases match Hymnary.org's incipit; the rest is the standard tune |

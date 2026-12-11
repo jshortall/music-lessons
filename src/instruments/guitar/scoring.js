@@ -120,3 +120,78 @@ export class ChordScorer {
     return n / this.chords.length;
   }
 }
+
+/**
+ * Finds strums (and plucks): moments the input level jumps up.
+ * Feed it the level of every frame with `add(time, rms)`; it returns true on a new strum.
+ */
+export class OnsetDetector {
+  /** @param {number} gate Level below which it's silence. */
+  constructor(gate) {
+    this.gate = gate;
+    /** Recent levels (time, rms), about the last 80 ms. @type {Array<[number, number]>} */
+    this.recent = [];
+    this.lastOnset = -Infinity;
+  }
+
+  /** @param {number} t seconds @param {number} rms */
+  add(t, rms) {
+    while (this.recent.length && this.recent[0][0] < t - 0.08) this.recent.shift();
+    const floor = this.recent.reduce((m, [, r]) => Math.min(m, r), Infinity);
+    this.recent.push([t, rms]);
+    if (floor === Infinity) return false;
+    const onset = rms > this.gate * 1.5 && rms > Math.max(floor, this.gate * 0.5) * 2.2 && t - this.lastOnset > 0.12;
+    if (onset) this.lastOnset = t;
+    return onset;
+  }
+}
+
+/** How far from the beat a strum may land and still count (s). */
+export const STRUM_WINDOW = /** @type {const} */ ({ little: 0.18, early: 0.14, older: 0.11 });
+
+/**
+ * Scores strumming in time: each beat counts once if a strum lands close to it.
+ * Strums between beats count against the score, so strumming nonstop doesn't win.
+ */
+export class StrumScorer {
+  /** @param {number[]} beats Beat times (song seconds). @param {AgeBand} band */
+  constructor(beats, band) {
+    this.beats = beats;
+    this.window = STRUM_WINDOW[band];
+    this.hit = new Uint8Array(beats.length);
+    /** Times of strums that weren't on a beat (or hit a beat twice). @type {number[]} */
+    this.extra = [];
+  }
+
+  /**
+   * A strum at song time t. Returns the beat it counts for, or -1 (too far from any beat, or that beat already counted).
+   * @param {number} t
+   */
+  strum(t) {
+    let best = -1, bestD = Infinity;
+    this.beats.forEach((b, i) => {
+      const d = Math.abs(b - t);
+      if (d < bestD) { bestD = d; best = i; }
+    });
+    if (best < 0 || bestD > this.window || this.hit[best]) {
+      // Ringing on after the last beat doesn't count against anyone.
+      if (best >= 0 && t < this.beats[this.beats.length - 1] + this.window) this.extra.push(t);
+      return -1;
+    }
+    this.hit[best] = 1;
+    return best;
+  }
+
+  /** Share of beats (starting between t0 and t1) strummed in time; each strum off the beat takes away half a beat. */
+  score(t0 = -Infinity, t1 = Infinity) {
+    let n = 0, got = 0;
+    this.beats.forEach((b, i) => { if (b >= t0 && b < t1) { n++; got += this.hit[i]; } });
+    const extra = this.extra.filter((t) => t >= t0 && t < t1).length;
+    return n ? Math.max(0, got - extra * 0.5) / n : 0;
+  }
+
+  /** Share of beats strummed in time (no penalty), for "you strummed N% of the beats". */
+  effort() {
+    return this.beats.length ? this.hit.reduce((a, b) => a + b, 0) / this.beats.length : 0;
+  }
+}

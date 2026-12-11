@@ -57,6 +57,16 @@ In a kid's profile, grown-ups tick which instruments they play: **Singing**, **G
 - **Chords:** chord blocks scroll by with a tick on each beat, with finger charts for the chord now and the next one. The app listens for which notes ring together (`src/instruments/guitar/chroma.js`) and matches them to the chord. At first the song moves to the key with the easiest chords (e.g. F → G). Under 6 plays plain chords (G for G7). Chords are written into the built-in songs with `[G7]` in the notation; imported songs have none yet.
 - **Strum and sing:** chords plus singing, both scored. Needs two inputs on the device (e.g. a USB guitar interface and a headset mic), set in Settings → Inputs on this device.
 - A **tuner** is on the start screen, and the first guitar song on a device runs a short "play a string" check that sets how loud counts as playing.
+- **Finger numbers:** chord charts show which finger presses each string (1 pointer … 4 pinkie), and tab notes on frets 1–4 have a gold finger circle.
+- **Wait for me** (⏯ in the top bar; on by default for under 6): the song stops at each note or chord until it's played, then goes on. Stars earned this way are kept apart (`<song>|<play>|wait`). Not for singing.
+- **Lessons:** a short path per instrument at the top of the kid's song list: open strings (echo: the app plays a note, the kid copies it), first fingers, a first tune, first chords and changes, then strumming on the beat (scored on timing, not on the chord). Each opens once the one before has 3 ⭐; songs are never locked.
+
+For everyone (singing too):
+
+- **Practise one line:** tap the words while playing to loop that line. It starts at 60% speed and speeds up after each clean pass; looped lines don't count toward the score.
+- **Tricky spots:** the results list the two worst lines with a "Practise it" button.
+- **Streak and stickers:** days in a row and stickers for firsts (song, 5 stars, every chord, lessons, streaks) show on the results and the song list (🏅 opens the shelf).
+- **History** (Grown-ups): minutes of practice per week for 8 weeks, the streak, stickers, lessons passed and the notes or chords missed most.
 
 Guitars play into the microphone or a USB interface (Settings → Inputs on this device). An unplugged electric guitar is very quiet to a mic, so it works best through the interface.
 
@@ -66,7 +76,10 @@ Guitars play into the microphone or a USB interface (Settings → Inputs on this
 | Chord detection | `src/instruments/guitar/chroma.js` |
 | Chord and guitar-note scoring | `src/instruments/guitar/scoring.js` |
 | Tab and chord lanes | `src/instruments/guitar/tab-lane.js`, `chord-lane.js` |
-| Which ways a kid can play a song | `src/instruments/play.js` |
+| Which ways a kid can play a song, lesson unlocking | `src/instruments/play.js` |
+| Wait for me | `src/instruments/guitar/wait.js` |
+| Lessons | `src/instruments/guitar/lessons.js` |
+| Stickers and streak; history charts | `src/stickers.js`; `src/history.js` |
 
 ### Adding songs
 

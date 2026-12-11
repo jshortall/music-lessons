@@ -5,6 +5,7 @@ import {
 import { deleteObject, getBytes, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { db, storage } from './firebase';
 import { BUILTIN_BY_ID, BUILTIN_SONGS, DEFAULT_SONG_IDS } from './instruments/singing/songs/builtin.js';
+import { newStickers, nextStreak } from './stickers.js';
 
 /** @typedef {import('./types').Kid} Kid */
 /** @typedef {import('./types').Song} Song */
@@ -241,17 +242,30 @@ class Store extends EventTarget {
   // --- History ---
 
   /**
+   * Saves a finished song, updates best stars and the practice streak, and hands out new stickers.
    * @param {string} kidId
-   * @param {{ songId: string, songTitle: string, score: number, stars: number, effort?: number, speed?: number, play?: string, singScore?: number }} result
+   * @param {Omit<import('./types').Session, 'id' | 'at'>} result
    * @param {string} [best] Key for best stars (default: the song id, for singing).
+   * @param {{ chords?: boolean, lessons?: Song[] }} [ctx] For stickers: chords were played; lessons on the instrument played.
+   * @returns {Promise<{ stickers: string[], streak: number }>} New stickers and the streak now.
    */
-  async recordSession(kidId, result, best = result.songId) {
+  async recordSession(kidId, result, best = result.songId, { chords = false, lessons = [] } = {}) {
     const clean = JSON.parse(JSON.stringify(result)); // Firestore rejects undefined fields
     await addDoc(this.col('kids', kidId, 'sessions'), { ...clean, at: serverTimestamp() });
-    const prev = this.kid(kidId)?.best?.[best] ?? 0;
-    if (result.stars > prev) {
-      await updateDoc(this.ref('kids', kidId), new FieldPath('best', best), result.stars);
-    }
+    const kid = this.kid(kidId);
+    if (!kid) return { stickers: [], streak: 0 };
+    const prev = kid.best?.[best] ?? 0;
+    const bests = { ...(kid.best ?? {}), ...(result.stars > prev ? { [best]: result.stars } : {}) };
+    const streak = nextStreak(kid.streak);
+    const got = newStickers({
+      kid, best: bests, streak: streak.days, stars: result.stars, chords, effort: result.effort ?? 0,
+      wait: !!result.wait, bestKey: best.replace(/\|wait$/, ''), lessons,
+    });
+    /** @type {any[]} */ const fields = [new FieldPath('streak'), streak];
+    if (result.stars > prev) fields.push(new FieldPath('best', best), result.stars);
+    if (got.length) fields.push(new FieldPath('stickers'), [...(kid.stickers ?? []), ...got]);
+    await updateDoc(this.ref('kids', kidId), fields[0], fields[1], ...fields.slice(2));
+    return { stickers: got, streak: streak.days };
   }
 
   /** Remembers how a kid last played a song. @param {string} kidId @param {string} songId @param {string} play */
@@ -267,6 +281,7 @@ class Store extends EventTarget {
 
   /** @param {string} kidId @param {number} [max] @returns {Promise<Session[]>} */
   async sessions(kidId, max = 50) {
+    // (History loads up to a few hundred to chart weeks of practice.)
     const snap = await getDocs(query(this.col('kids', kidId, 'sessions'), orderBy('at', 'desc'), limit(max)));
     return snap.docs.map((d) => /** @type {Session} */ ({ id: d.id, ...d.data() }));
   }

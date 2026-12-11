@@ -1,5 +1,5 @@
 import { LitElement, css, html, svg, nothing } from 'lit';
-import { prettyChord, shapeFor } from '../instruments/guitar/fretboard.js';
+import { fingersFor, prettyChord, shapeFor } from '../instruments/guitar/fretboard.js';
 
 /** @typedef {import('../instruments/guitar/fretboard').Guitar} Guitar */
 
@@ -24,6 +24,7 @@ export class ChordDiagram extends LitElement {
   render() {
     if (!this.guitar || !this.name) return nothing;
     const shape = shapeFor(this.name, this.guitar);
+    const fingers = fingersFor(this.name, this.guitar);
     const n = this.guitar.strings.length;
     const frets = 4;
     const w = this.size * (n === 3 ? 0.62 : 0.9), h = this.size;
@@ -41,7 +42,8 @@ export class ChordDiagram extends LitElement {
           ? svg`<text x=${sx(s)} y=${topY - 7} text-anchor="middle" font-size="13" font-weight="800" fill="currentColor" opacity="0.7">✕</text>`
           : fret === 0
             ? svg`<circle cx=${sx(s)} cy=${topY - 11} r="5" fill="none" stroke="currentColor" stroke-width="2" />`
-            : svg`<circle cx=${sx(s)} cy=${fy(fret - 0.5)} r=${r} fill="#FBBF24" />`)}
+            : svg`<circle cx=${sx(s)} cy=${fy(fret - 0.5)} r=${r} fill="#FBBF24" />
+              ${fingers?.[s] ? svg`<text x=${sx(s)} y=${fy(fret - 0.5) + r * 0.42} text-anchor="middle" font-size=${Math.round(r * 1.25)} font-weight="900" fill="#3B2A00">${fingers[s]}</text>` : nothing}`)}
       </svg>` : html`<div class="none">No easy shape: try ♯ ♭ to change key</div>`}`;
   }
 }

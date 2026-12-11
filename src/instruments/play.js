@@ -53,6 +53,12 @@ export function playLabel(p) {
  */
 export function playOptions(kid, song, { twoInputs }) {
   const insts = kidInstruments(kid);
+  // A lesson is for one instrument and one way of playing; chord lessons only when chords are allowed.
+  if (song.lesson) {
+    const { instrument, mode } = song.lesson;
+    if (!insts.includes(instrument) || (mode !== 'notes' && !kid.chords)) return [];
+    return [{ instrument, chords: mode !== 'notes', sing: false }];
+  }
   const sings = insts.includes('voice');
   const chordsOk = !!kid.chords && !!song.chords?.length;
   /** @type {Play[]} */ const out = [];
@@ -78,8 +84,35 @@ export function defaultPlay(kid, song, device) {
   return options.find((p) => playKey(p) === last) ?? options[0];
 }
 
-/** Key for best stars: singing keeps the plain song id (as before instruments existed). @param {string} songId @param {Play} p */
-export const bestKey = (songId, p) => (p.instrument === 'voice' ? songId : `${songId}|${playKey(p)}`);
+/**
+ * Key for best stars: singing keeps the plain song id (as before instruments existed).
+ * Stars earned with "wait for me" are kept apart from stars played in time.
+ * @param {string} songId @param {Play} p @param {boolean} [wait]
+ */
+export const bestKey = (songId, p, wait = false) => (p.instrument === 'voice' ? songId : `${songId}|${playKey(p)}${wait ? '|wait' : ''}`);
+
+/**
+ * The lessons a kid can take, per instrument they play, with whether each is passed (3+ stars) or open.
+ * A lesson opens once the one before it is passed.
+ * @param {Kid} kid @param {Song[]} all Lessons in path order (from guitar/lessons.js).
+ * @returns {Array<{ instrument: InstrumentId, lessons: Array<{ song: Song, stars: number, passed: boolean, open: boolean }> }>}
+ */
+export function lessonPaths(kid, all) {
+  return kidInstruments(kid).filter((i) => i !== 'voice').map((instrument) => {
+    const list = all.filter((l) => l.lesson?.instrument === instrument && (l.lesson.mode === 'notes' || kid.chords));
+    let open = true;
+    return {
+      instrument,
+      lessons: list.map((song) => {
+        const stars = bestStars(kid, song.id);
+        const passed = stars >= 3;
+        const entry = { song, stars, passed, open };
+        open = open && passed;
+        return entry;
+      }),
+    };
+  }).filter((p) => p.lessons.length);
+}
 
 /** Best stars for a song, however it was played. @param {Kid} kid @param {string} songId */
 export function bestStars(kid, songId) {

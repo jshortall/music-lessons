@@ -72,7 +72,8 @@ export class MusicApp extends LitElement {
       if (!kid) { go('#/'); return html``; }
       if (r.name === 'sing') {
         const song = store.song(r.songId);
-        if (!song || !kid.allowedSongIds.includes(song.id)) { go(`#/kid/${encodeURIComponent(kid.id)}`); return html``; }
+        // Lessons are open to everyone who plays their instrument; songs need a grown-up's tick.
+        if (!song || !(song.lesson || kid.allowedSongIds.includes(song.id))) { go(`#/kid/${encodeURIComponent(kid.id)}`); return html``; }
         if (!customElements.get('sing-screen')) { void import('./sing-screen.js').then(() => this.requestUpdate()); return this.spinner(); }
         // Only ways this kid may play this song; anything else (an old link, a setting turned off) falls back.
         const device = { twoInputs: hasTwoInputs() };

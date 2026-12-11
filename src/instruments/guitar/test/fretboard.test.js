@@ -27,6 +27,29 @@ describe('melody fingering', () => {
     }
   });
 
+  it('every shape says which finger presses each fretted string', () => {
+    for (const g of [GUITAR, LOOG]) {
+      expect(Object.keys(g.fingers).sort()).toEqual(Object.keys(g.shapes).sort());
+      for (const [name, shape] of Object.entries(g.shapes)) {
+        const fingers = g.fingers[name];
+        expect(fingers.length, `${g.label} ${name}`).toBe(shape.length);
+        shape.forEach((fret, s) => {
+          if (fret > 0) expect(fingers[s], `${g.label} ${name} string ${s}`).toBeGreaterThanOrEqual(1);
+          else expect(fingers[s], `${g.label} ${name} string ${s}`).toBe(0);
+          expect(fingers[s]).toBeLessThanOrEqual(4);
+        });
+        // One finger can't be on two frets (a barre holds one fret).
+        const byFinger = new Map();
+        shape.forEach((fret, s) => {
+          const f = fingers[s];
+          if (!f) return;
+          if (byFinger.has(f)) expect(byFinger.get(f), `${g.label} ${name} finger ${f}`).toBe(fret);
+          byFinger.set(f, fret);
+        });
+      }
+    }
+  });
+
   it('moves a kids melody to the octave that sits best', () => {
     const twinkle = [60, 60, 67, 67, 69, 69, 67];
     expect(bestOctave(twinkle, LOOG.strings)).toBe(0);

@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, svg } from 'lit';
 import { store, StoreController } from '../store';
 import { shared, KID_AVATARS, KID_COLORS } from '../styles';
 import { go } from '../router';
@@ -6,7 +6,10 @@ import { LEVELS } from '../instruments/singing/scoring.js';
 import { soundCheck, offsetFromRoundTrip, safeGuideIndex, LEAK_LIMIT } from '../instruments/singing/calibrate.js';
 import { unlockAudio } from '../instruments/singing/player.js';
 import { deviceSettings, updateDeviceSettings, hasTwoInputs } from '../device.js';
-import { INSTRUMENTS, kidInstruments, parsePlay, playLabel } from '../instruments/play.js';
+import { INSTRUMENTS, kidInstruments, parsePlay, playLabel, lessonPaths } from '../instruments/play.js';
+import { LESSONS } from '../instruments/guitar/lessons.js';
+import { STICKERS, currentStreak } from '../stickers.js';
+import { minutesPerWeek, oftenMissed } from '../history.js';
 import { allSections, defaultSectionId, groupBySection, sectionOf } from '../sections.js';
 import './pin-pad.js';
 import './song-import.js';
@@ -71,6 +74,11 @@ export class ParentArea extends LitElement {
     tr.group th, tr.group td { background: var(--primary-soft); color: var(--primary-dark); font-size: 1rem; }
     .scroll { overflow-x: auto; }
     .tag { font-size: 0.75rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--primary-soft); color: var(--primary-dark); margin-left: 6px; }
+    .progress-box { display: grid; grid-template-columns: minmax(220px, 1.2fr) 1fr; gap: 16px 24px; align-items: start; margin: 8px 0 12px; }
+    @media (max-width: 640px) { .progress-box { grid-template-columns: 1fr; } }
+    .weeks { width: 100%; max-width: 420px; display: block; margin-top: 4px; }
+    .facts { display: grid; gap: 8px; font-size: 0.95rem; }
+    .facts .tag { margin-left: 0; margin-right: 4px; font-size: 0.85rem; }
     .field { display: grid; gap: 6px; }
     .hint { font-size: 0.9rem; }
     .ok { color: var(--on); font-weight: 700; }
@@ -233,6 +241,11 @@ export class ParentArea extends LitElement {
           <label class="row" style="gap:6px"><input type="checkbox" .checked=${!!k.chords}
             @change=${(/** @type {Event} */ e) => set({ chords: /** @type {HTMLInputElement} */ (e.target).checked })}>Guitar chords</label>
           <div class="muted hint">Lets them choose between playing the melody notes and strumming chords (on songs that have chords: the built-in kids' songs and some carols and hymns). Under 6 gets simpler chords (G instead of G7).${kidInstruments(/** @type {Kid} */ (k)).includes('voice') ? " With chords, they can also sing while they strum, on a device with a separate guitar input and mic (Settings → This device)." : ''}</div>
+        </div>
+        <div class="field">
+          <label class="row" style="gap:6px"><input type="checkbox" .checked=${k.waitMode ?? k.ageBand === 'little'}
+            @change=${(/** @type {Event} */ e) => set({ waitMode: /** @type {HTMLInputElement} */ (e.target).checked })}>Wait for me (guitar)</label>
+          <div class="muted hint">The song stops at each note or chord until they play it. Great for beginners; they can also switch it with ⏯ while playing. Stars earned this way are kept apart from playing in time.</div>
         </div>` : nothing}
         <div class="field"><label>Note names while singing</label>
           <div class="row">${/** @type {const} */ ([['letters', 'C D E'], ['solfege', 'Do Re Mi'], ['off', 'Off']]).map(([v, label]) => html`
@@ -254,6 +267,7 @@ export class ParentArea extends LitElement {
     const data = {
       name: (k.name ?? '').trim(), avatar: k.avatar ?? '🙂', color: k.color ?? KID_COLORS[0], ageBand: k.ageBand ?? 'early',
       instruments: kidInstruments(/** @type {Kid} */ (k)), chords: !!k.chords, ...(k.noteNames ? { noteNames: k.noteNames } : {}),
+      ...(k.waitMode != null ? { waitMode: k.waitMode } : {}),
     };
     if (k.isNew) await store.addKid(data);
     else if (k.id) await store.updateKid(k.id, data);
@@ -357,27 +371,69 @@ export class ParentArea extends LitElement {
   // --- History ---
 
   async loadHistory() {
-    const entries = await Promise.all(store.kids.map(async (k) => /** @type {const} */ ([k.id, await store.sessions(k.id, 30)])));
+    // Enough plays to chart 8 weeks for a keen kid.
+    const entries = await Promise.all(store.kids.map(async (k) => /** @type {const} */ ([k.id, await store.sessions(k.id, 300)])));
     this.history = Object.fromEntries(entries);
   }
 
   renderHistory() {
     if (!this._historyLoaded) { this._historyLoaded = true; void this.loadHistory(); }
     return html`${store.kids.map((k) => {
-      const sessions = this.history[k.id] ?? [];
+      const all = this.history[k.id] ?? [];
+      const sessions = all.slice(0, 30);
       return html`
         <section class="card">
           <div class="row"><div class="face" style="background:${k.color}">${k.avatar}</div><h3 class="grow">${k.name}</h3>
-            <span class="muted hint">${sessions.length ? `${sessions.length} recent` : 'No singing yet'}</span></div>
+            <span class="muted hint">${sessions.length ? `${sessions.length} recent` : 'No playing yet'}</span></div>
+          ${all.length ? this.renderProgress(k, all) : nothing}
           ${sessions.length ? html`<div class="scroll"><table>
             <thead><tr><th>When</th><th>Song</th><th>How</th><th>Stars</th><th>Score</th></tr></thead>
             <tbody>${sessions.map((s) => html`<tr>
               <td>${s.at ? s.at.toDate().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''}</td>
-              <td>${s.songTitle}</td><td>${playLabel(parsePlay(s.play) ?? { instrument: 'voice', chords: false, sing: false })}</td>
+              <td>${s.songTitle}</td><td>${playLabel(parsePlay(s.play) ?? { instrument: 'voice', chords: false, sing: false })}${s.wait ? html` <span title="With wait for me">⏯</span>` : nothing}</td>
               <td>${'⭐'.repeat(s.stars)}</td><td>${Math.round(s.score * 100)}%${s.singScore != null ? html` <span class="muted hint">(singing ${Math.round(s.singScore * 100)}%)</span>` : nothing}</td>
             </tr>`)}</tbody></table></div>` : nothing}
         </section>`;
     })}`;
+  }
+
+  /**
+   * Practice minutes per week (last 8 weeks), streak, stickers, lessons passed and what gets missed most.
+   * @param {import('../types').Kid} k @param {import('../types').Session[]} all Newest first.
+   */
+  renderProgress(k, all) {
+    const weeks = minutesPerWeek(all.flatMap((s) => (s.at ? [{ at: s.at.toDate(), seconds: s.seconds }] : [])));
+    const max = Math.max(10, ...weeks.map((w) => w.minutes));
+    const W = 320, H = 110, gap = 8, bw = (W - gap * (weeks.length - 1)) / weeks.length;
+    const missed = oftenMissed(all.slice(0, 30));
+    const paths = lessonPaths(k, LESSONS);
+    const streak = currentStreak(k.streak);
+    const have = new Set(k.stickers ?? []);
+    const thisWeek = weeks[weeks.length - 1].minutes;
+    return html`<div class="progress-box">
+      <div>
+        <div class="hint muted">Minutes of practice per week · this week ${thisWeek > 0 && thisWeek < 1 ? '<1' : Math.round(thisWeek)} min</div>
+        <svg viewBox="0 0 ${W} ${H + 18}" class="weeks" role="img" aria-label="Practice minutes per week for the last 8 weeks">
+          ${weeks.map((w, i) => {
+            const h = Math.round((w.minutes / max) * H);
+            const x = i * (bw + gap);
+            return svg`<g>
+              <title>Week of ${w.start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}: ${Math.round(w.minutes)} min, ${w.plays} plays</title>
+              <rect x=${x} y=${H - Math.max(h, w.minutes ? 3 : 1)} width=${bw} height=${Math.max(h, w.minutes ? 3 : 1)} rx="4"
+                fill=${i === weeks.length - 1 ? 'var(--primary)' : 'color-mix(in srgb, var(--primary) 45%, transparent)'} />
+              ${w.minutes ? svg`<text x=${x + bw / 2} y=${H - Math.max(h, 3) - 4} text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">${w.minutes < 1 ? '<1' : Math.round(w.minutes)}</text>` : ''}
+              <text x=${x + bw / 2} y=${H + 14} text-anchor="middle" font-size="10" fill="currentColor" opacity="0.6">${w.start.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })}</text>
+            </g>`;
+          })}
+        </svg>
+      </div>
+      <div class="facts">
+        <div>🔥 <b>${streak}</b> ${streak === 1 ? 'day' : 'days'} in a row</div>
+        <div>🏅 ${have.size ? STICKERS.filter((st) => have.has(st.id)).map((st) => html`<span title=${st.name}>${st.emoji}</span>`) : html`<span class="muted">No stickers yet</span>`}</div>
+        ${paths.map((p) => html`<div>🎓 ${INSTRUMENTS[p.instrument].label} lessons: <b>${p.lessons.filter((l) => l.passed).length}</b> of ${p.lessons.length} passed</div>`)}
+        ${missed.length ? html`<div>Often missed: ${missed.map(([name, n]) => html`<span class="tag" title="${n} times in the last 30 plays">${name}</span>`)}</div>` : nothing}
+      </div>
+    </div>`;
   }
 
   // --- Settings ---

@@ -177,6 +177,18 @@ export class Player extends EventTarget {
     this.synth?.stopAll(true);
   }
 
+  /** Jumps to a time in the song (seconds), playing or paused. @param {number} t */
+  seek(t) {
+    const to = Math.max(0, t);
+    if (this.audio) {
+      this.audio.currentTime = to;
+      if (this.vocals) this.vocals.currentTime = to;
+    } else if (this.seq) {
+      this.synth?.stopAll(true);
+      this.seq.currentTime = to;
+    }
+  }
+
   get paused() {
     return this.audio ? this.audio.paused : this.seq ? this.seq.paused : true;
   }

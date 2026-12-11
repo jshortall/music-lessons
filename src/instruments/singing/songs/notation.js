@@ -25,7 +25,8 @@ const transposeName = (name, by) => (by ? transposeChord(name, by) : name);
  * @property {number} bpm Beats per minute, where a beat is one unit of `:beats`.
  * @property {number} countIn Beats of clicks before the first note.
  * @property {'song' | 'warmup'} [kind]
- * @property {'kids' | 'christmas' | 'hymn'} [category] Section on the song screen (default kids).
+ * @property {'kids' | 'christmas' | 'hymn' | 'lesson'} [category] Section on the song screen (default kids).
+ * @property {import('../../../types').Lesson} [lesson] For guitar lessons.
  * @property {number} [program] General MIDI instrument for the melody (default 0, piano).
  * @property {number} [transpose] Semitones to shift every pitch.
  * @property {'off'} [guide] Start with the guide melody off (echo exercises: the kid sings alone after listening).
@@ -92,6 +93,7 @@ export function parseSong(src) {
     emoji: src.emoji,
     ...(src.guide ? { guide: src.guide } : {}),
     ...(chords.length ? { chords } : {}),
+    ...(src.lesson ? { lesson: src.lesson } : {}),
     bpm: src.bpm,
     countIn: src.countIn,
     notes,

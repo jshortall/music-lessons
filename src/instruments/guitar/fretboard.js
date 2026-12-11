@@ -11,6 +11,7 @@
  * @property {number[]} strings Open-string pitches (MIDI), lowest string first.
  * @property {string[]} stringNames
  * @property {Record<string, number[]>} shapes Chord shapes: one fret per string, lowest first (-1 = don't play, 0 = open).
+ * @property {Record<string, number[]>} fingers Which finger presses each string in a shape (1 = pointer … 4 = pinkie, 0 = none).
  */
 
 /** @type {Guitar} */
@@ -26,6 +27,13 @@ export const GUITAR = {
     C7: [-1, 3, 2, 3, 1, 0], G7: [3, 2, 0, 0, 0, 1], D7: [-1, -1, 0, 2, 1, 2], A7: [-1, 0, 2, 0, 2, 0],
     E7: [0, 2, 0, 1, 0, 0], B7: [-1, 2, 1, 2, 0, 2],
   },
+  fingers: {
+    C: [0, 3, 2, 0, 1, 0], G: [2, 1, 0, 0, 0, 3], D: [0, 0, 0, 1, 3, 2], A: [0, 0, 1, 2, 3, 0],
+    E: [0, 2, 3, 1, 0, 0], F: [0, 0, 3, 2, 1, 1], Bb: [0, 1, 2, 3, 4, 1],
+    Am: [0, 0, 2, 3, 1, 0], Em: [0, 2, 3, 0, 0, 0], Dm: [0, 0, 0, 2, 3, 1], Bm: [0, 1, 3, 4, 2, 1],
+    C7: [0, 3, 2, 4, 1, 0], G7: [3, 2, 0, 0, 0, 1], D7: [0, 0, 0, 2, 1, 3], A7: [0, 0, 2, 0, 3, 0],
+    E7: [0, 2, 0, 1, 0, 0], B7: [0, 2, 1, 3, 0, 4],
+  },
 };
 
 /** Loog Pro: three strings, tuned like a guitar's top three (G B E). */
@@ -39,6 +47,11 @@ export const LOOG = {
     C: [0, 1, 0], G: [0, 0, 3], D: [2, 3, 2], A: [2, 2, 0], E: [1, 0, 0], F: [2, 1, 1], Bb: [3, 3, 1],
     Am: [2, 1, 0], Em: [0, 0, 0], Dm: [2, 3, 1], Bm: [4, 3, 2],
     C7: [3, 1, 0], G7: [0, 0, 1], D7: [2, 1, 2], A7: [0, 2, 0], E7: [1, 3, 0], B7: [2, 0, 2],
+  },
+  fingers: {
+    C: [0, 1, 0], G: [0, 0, 3], D: [1, 3, 2], A: [1, 2, 0], E: [1, 0, 0], F: [2, 1, 1], Bb: [2, 3, 1],
+    Am: [2, 1, 0], Em: [0, 0, 0], Dm: [2, 3, 1], Bm: [3, 2, 1],
+    C7: [3, 1, 0], G7: [0, 0, 1], D7: [2, 1, 3], A7: [0, 2, 0], E7: [1, 3, 0], B7: [1, 0, 2],
   },
 };
 
@@ -145,6 +158,14 @@ export function chordTones(name) {
 export function shapeFor(name, guitar) {
   return guitar.shapes[name];
 }
+
+/** Fingers for a chord shape (same order as the shape). @param {string} name @param {Guitar} guitar @returns {number[] | undefined} */
+export function fingersFor(name, guitar) {
+  return guitar.fingers[name];
+}
+
+/** Finger for a melody note in first position: fret 1–4 → finger 1–4; open strings and higher frets: none (0). @param {number} fret */
+export const fingerForFret = (fret) => (fret >= 1 && fret <= 4 ? fret : 0);
 
 /**
  * The key change (−5…+6 semitones) that makes a song's chords easiest on this instrument:

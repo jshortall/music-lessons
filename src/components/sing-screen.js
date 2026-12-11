@@ -5,17 +5,21 @@ import { shared } from '../styles';
 import { routeTo, go } from '../router';
 import { Player, audioContext, unlockAudio } from '../instruments/singing/player.js';
 import { Microphone, DEFAULT_GATE, FRAME } from '../instruments/singing/pitch.js';
-import { Scorer, LEVELS, starsFor, lineRating, effortOf, unscored } from '../instruments/singing/scoring.js';
+import { Scorer, LEVELS, starsFor, lineRating, effortOf, unscored, judge } from '../instruments/singing/scoring.js';
 import { safeGuideIndex } from '../instruments/singing/calibrate.js';
 import { deviceSettings, updateDeviceSettings, instrumentInputOptions } from '../device.js';
 import { Lane } from '../instruments/singing/lane.js';
 import { songToMidi } from '../instruments/singing/to-midi.js';
 import { personalize, songLines, noteName, shiftLabel, pitchLabel, noteAt } from '../instruments/singing/song-model.js';
-import { GUITARS, bestOctave, easiestShift, playableChords } from '../instruments/guitar/fretboard.js';
-import { GUITAR_LEVELS, ChordScorer, judgeChord } from '../instruments/guitar/scoring.js';
+import { GUITARS, bestOctave, easiestShift, playableChords, prettyChord } from '../instruments/guitar/fretboard.js';
+import { GUITAR_LEVELS, ChordScorer, judgeChord, OnsetDetector, StrumScorer } from '../instruments/guitar/scoring.js';
+import { Waiter } from '../instruments/guitar/wait.js';
+import { lessonsFor } from '../instruments/guitar/lessons.js';
+import { ChordLane, beatTimes } from '../instruments/guitar/chord-lane.js';
+import { stickerById } from '../stickers.js';
 import { bestChord } from '../instruments/guitar/chroma.js';
 import { TabLane } from '../instruments/guitar/tab-lane.js';
-import { ChordLane } from '../instruments/guitar/chord-lane.js';
+
 import { bestKey, playKey, playLabel } from '../instruments/play.js';
 import './chord-diagram.js';
 import './guitar-tuner.js';
@@ -29,7 +33,19 @@ import './guitar-help.js';
 /** @typedef {'ready' | 'tune' | 'check' | 'practice' | 'loading' | 'singing' | 'paused' | 'done' | 'error'} Phase */
 /** @typedef {{ names: string[], heard: string | null, other: string | null, done: string[] }} Practice */
 /** @typedef {{ step: 'quiet' | 'sing' | 'done' | 'none', level: number, note: string, progress: number, hint: string, kind: 'voice' | 'instrument' }} MicCheck */
-/** @typedef {{ score: number, stars: number, effort: number, instScore?: number, singScore?: number }} Result */
+/**
+ * @typedef {object} Result
+ * @property {number} score
+ * @property {number} stars
+ * @property {number} effort
+ * @property {number} [instScore] Guitar part, when singing too.
+ * @property {number} [singScore]
+ * @property {Array<{ index: number, text: string }>} [tricky] Lines that went worst, to practise.
+ * @property {string[]} [stickers] New stickers.
+ * @property {number} [streak] Days in a row.
+ * @property {boolean} [practiceOnly] Every line was looped: nothing to score.
+ */
+/** @typedef {{ index: number, clean: number, passes: number, target: number }} Loop */
 
 /** Song speeds the 🐢/🐇 buttons step through. */
 const SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25];
@@ -65,6 +81,10 @@ export class SingScreen extends LitElement {
     chordIndex: { state: true },
     help: { state: true },
     practice: { state: true },
+    waitOn: { state: true },
+    result: { state: true },
+    waitPrompt: { state: true },
+    loopLine: { state: true },
   };
 
   static styles = [shared, css`
@@ -159,6 +179,27 @@ export class SingScreen extends LitElement {
     .chord-card.on { border-color: #16A34A; background: #DCFCE7; transform: scale(1.06); }
     .chord-card .tick { position: absolute; top: 4px; right: 8px; color: #16A34A; font-weight: 900; font-size: 1.2rem; }
     .heard { font-weight: 800; min-height: 1.5em; }
+    .topbar button.on { background: rgba(74,222,128,0.25); border-color: #4ADE80; }
+    .wait-prompt {
+      position: absolute; top: 48%; left: 50%; transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
+      background: rgba(20,14,50,0.85); border: 2px solid #FBBF24; border-radius: 18px; padding: 10px 22px;
+      font-size: clamp(1.3rem, 3vw, 2rem); font-weight: 900; color: #fff; animation: breathe 1.6s ease-in-out infinite;
+    }
+    @keyframes breathe { 50% { transform: translate(-50%, -50%) scale(1.05); } }
+    .loop-bar {
+      position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 10px;
+      background: rgba(56,189,248,0.2); border: 1px solid #38BDF8; border-radius: 14px; padding: 6px 8px 6px 14px; font-weight: 800; white-space: nowrap; max-width: 92%;
+    }
+    .loop-bar span { overflow: hidden; text-overflow: ellipsis; }
+    .loop-bar button { min-height: 34px; padding: 4px 12px; font-size: 0.9rem; background: rgba(255,255,255,0.15); color: #fff; border-color: rgba(255,255,255,0.3); }
+    .lyrics .line.tappable { cursor: pointer; }
+    .lyrics .loop-hint { font-size: 0.85rem; color: rgba(255,255,255,0.4); margin-top: 4px; }
+    .tricky { display: grid; gap: 6px; width: 100%; text-align: left; }
+    .tricky .row { justify-content: space-between; flex-wrap: nowrap; gap: 8px; }
+    .tricky .row span { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sticker-new { display: flex; align-items: center; gap: 10px; font-weight: 800; background: #FEF3C7; border-radius: 14px; padding: 8px 14px; }
+    .sticker-new .big { font-size: 2rem; animation: star 0.5s ease both 0.6s; }
+    .streak { font-weight: 800; color: #EA580C; }
   `];
 
   constructor() {
@@ -221,6 +262,17 @@ export class SingScreen extends LitElement {
     /** @type {((go: boolean) => void) | null} */ this.practiceDone = null;
     /** "Play again" goes straight to the song, without the chord practice. */
     this.skipPractice = false;
+    /** "Wait for me" is on (guitar only). */
+    this.waitOn = false;
+    /** @type {Waiter | null} */ this.waiter = null;
+    /** What to play while the song waits ("3 on the B string"). @type {string | null} */ this.waitPrompt = null;
+    /** Strum lesson: strums found, and which beats they landed on. @type {StrumScorer | null} */ this.strumScorer = null;
+    /** @type {OnsetDetector | null} */ this.onsets = null;
+    /** The lyric line being looped for practice. @type {Loop | null} */ this.loopLine = null;
+    /** Lines that were looped (their scores don't count). @type {Set<number>} */ this.loopedLines = new Set();
+    /** Line to loop as soon as the song starts (from "Practise it" on the results). @type {number | null} */ this.pendingLoop = null;
+    /** When this play started (ms), for practice time. */
+    this.startedAt = 0;
     /** @type {Song | undefined} */ this._playSong = undefined;
     /** @type {import('../instruments/singing/song-model').Line[] | undefined} */ this._lines = undefined;
     this.onResize = () => {
@@ -237,6 +289,12 @@ export class SingScreen extends LitElement {
 
   /** The kid is singing (on its own, or while strumming). */
   get sings() { return this.mode === 'voice' || (this.mode === 'chords' && this.play.sing); }
+
+  /** Strum lesson: scored on strumming in time, not on the chord. */
+  get strumming() { return this.song.lesson?.mode === 'strum'; }
+
+  /** "Wait for me" can be used: guitar notes or chords (not strumming in time, and never singing). */
+  get waitAllowed() { return !!this.guitar && !this.strumming && !this.sings; }
 
   /** Where the key change is saved: the kid's voice key, or this song on this instrument. */
   get keyName() { return `${this.song.id}|${this.play.instrument}`; }
@@ -355,11 +413,14 @@ export class SingScreen extends LitElement {
       this._shiftFor = who;
       const g = this.guitar;
       // Singing: the kid's voice key. Guitar: this song's key on this instrument; for chords, at first the key with the easiest chords.
-      const easiest = this.play.chords && !this.song.audioPath ? easiestShift((this.song.chords ?? []).map((c) => c.name), g ?? GUITARS.guitar) : 0;
+      // Lessons are written where the guitar plays them, so they're never moved.
+      const lesson = !!this.song.lesson;
+      const easiest = this.play.chords && !this.song.audioPath && !lesson ? easiestShift((this.song.chords ?? []).map((c) => c.name), g ?? GUITARS.guitar) : 0;
       const saved = g ? (this.kid?.keys?.[this.keyName] ?? easiest) : this.kid?.transpose ?? 0;
       this.shift = Math.max(SHIFT_MIN, Math.min(SHIFT_MAX, saved));
+      this.waitOn = this.waitAllowed && (this.kid?.waitMode ?? this.kid?.ageBand === 'little');
       // Melody notes go to the octave that sits best on the guitar's strings.
-      this.instOctave = this.mode === 'notes' && g
+      this.instOctave = this.mode === 'notes' && g && !lesson
         ? bestOctave(this.song.notes.filter((n) => !n.freestyle).map((n) => n.midi + this.effectiveShift()), g.strings) : 0;
       this.chords = this.mode === 'chords' ? playableChords(this.song.chords ?? [], this.effectiveShift(), this.kid.ageBand) : [];
       this.speed = SPEEDS.includes(this.kid?.speeds?.[this.song?.id] ?? 1) ? (this.kid?.speeds?.[this.song.id] ?? 1) : 1;
@@ -404,7 +465,7 @@ export class SingScreen extends LitElement {
     if (this.mode === 'notes' && g) this.tabLane = new TabLane(main, notes, g, { names: this.noteNames, little: this.kid.ageBand === 'little' });
     if (this.mode === 'chords') {
       const canvas = this.sings ? strip : main;
-      if (canvas) this.chordLane = new ChordLane(canvas, this.chords, { beat, compact: this.sings });
+      if (canvas) this.chordLane = new ChordLane(canvas, this.chords, { beat, compact: this.sings, strum: this.strumming });
     }
     this.ro = new ResizeObserver(this.onResize);
     this.ro.observe(main);
@@ -498,6 +559,17 @@ export class SingScreen extends LitElement {
       this.scorer = this.sings ? new Scorer(song.notes, band) : null;
       this.noteScorer = this.mode === 'notes' ? new Scorer(song.notes, band, { level: GUITAR_LEVELS[band], pluck: true }) : null;
       this.chordScorer = this.mode === 'chords' ? new ChordScorer(this.chords, band) : null;
+      const beat = this.song.bpm ? 60 / this.song.bpm : 0;
+      this.strumScorer = this.strumming && beat ? new StrumScorer(beatTimes(this.chords, beat), band) : null;
+      this.onsets = this.strumScorer && this.instMic ? new OnsetDetector(this.instMic.gate) : null;
+      if (this.chordLane) this.chordLane.hits = this.strumScorer?.hit ?? null;
+      this.waiter = !this.waitOn ? null
+        : this.mode === 'notes' ? new Waiter(song.notes.map((n) => ({ t: n.t, dur: n.dur, skip: unscored(n) })))
+          : this.mode === 'chords' ? new Waiter(this.chords.map((c) => ({ t: c.t, dur: c.dur }))) : null;
+      this.waitPrompt = null;
+      this.loopLine = null;
+      this.loopedLines = new Set();
+      this.startedAt = performance.now();
       this.heardNote = null;
       this.heardChord = null;
       this.steady = { index: -1, sum: 0, n: 0 };
@@ -508,6 +580,7 @@ export class SingScreen extends LitElement {
       this.wakeLock = await navigator.wakeLock?.request('screen').catch(() => null) ?? null;
       player.play();
       this.phase = 'singing';
+      if (this.pendingLoop != null) { const i = this.pendingLoop; this.pendingLoop = null; this.startLoop(i); }
       this.loop();
     } catch (e) {
       this.teardown();
@@ -543,6 +616,8 @@ export class SingScreen extends LitElement {
       if (vi >= 0) lane.credit[vi] = scorer.noteCredit(vi);
       lane.draw(tv, this.trail, this.current, vi);
     }
+    const chroma = this.mode === 'chords' && !this.strumming ? this.instMic?.readChroma() ?? null : null;
+    if (this.waiter && this.instMic) this.updateWait(t, played, chroma);
     if (this.instMic && this.noteScorer && this.tabLane) {
       const ns = this.noteScorer;
       const j = ns.add(t, played);
@@ -550,14 +625,21 @@ export class SingScreen extends LitElement {
       // For the note badge at the bottom (older kids): what the guitar plays, with how far off it is.
       this.current = played == null ? null : j ? { t, midi: j.folded, verdict: j.verdict, diff: j.diff } : { t, midi: played, verdict: 'none' };
       const ni = ns.indexAt(t);
-      if (ni >= 0) this.tabLane.credit[ni] = ns.noteCredit(ni);
-      this.tabLane.draw(t, this.heardNote, ni);
+      if (ni >= 0 && !this.waiter) this.tabLane.credit[ni] = ns.noteCredit(ni);
+      this.tabLane.draw(t, this.heardNote, this.waiter?.waiting ? this.waiter.index : ni);
     }
-    if (this.instMic && this.chordScorer && this.chordLane) {
+    if (this.instMic && this.strumScorer && this.onsets && this.chordLane) {
+      // Strum lesson: every strum near a tick lights it up.
+      if (this.onsets.add(t, this.instMic.rms)) this.strumScorer.strum(t);
+      const ci = this.chordScorer?.indexAt(t) ?? -1;
+      this.chords.forEach((c, i) => { if (c.t + c.dur <= t + 0.2 && this.chordLane) this.chordLane.credit[i] = /** @type {StrumScorer} */ (this.strumScorer).score(c.t - 0.2, c.t + c.dur - 0.2); });
+      if (ci !== this.chordIndex) this.chordIndex = ci;
+      this.chordLane.draw(t, ci, null);
+    } else if (this.instMic && this.chordScorer && this.chordLane) {
       const cs = this.chordScorer;
-      const r = cs.add(t, this.instMic.readChroma());
+      const r = cs.add(t, chroma);
       this.heardChord = r.heard || r.credit > 0 ? { name: r.heard, right: r.credit >= 0.5 } : null;
-      if (r.index >= 0) this.chordLane.credit[r.index] = cs.chordCredit(r.index);
+      if (r.index >= 0 && !this.waiter) this.chordLane.credit[r.index] = cs.chordCredit(r.index);
       if (r.index !== this.chordIndex) this.chordIndex = r.index;
       this.chordLane.draw(t, r.index, this.heardChord);
     }
@@ -567,8 +649,11 @@ export class SingScreen extends LitElement {
     // Update the lyrics only when something changes.
     if (idx !== this.noteIndex && idx >= 0) this.noteIndex = idx;
     const lines = this.lines;
+    // Practising a line: when it's over, go back to its start (faster after a clean pass).
+    if (this.loopLine && t > lines[this.loopLine.index].end + 0.3) { this.loopAgain(); return; }
     let li = this.lineIndex;
     while (li < lines.length - 1 && t >= lines[li].end + 0.15 && t >= lines[li + 1].start - 2.5) li++;
+    if (this.loopLine) li = this.loopLine.index;
     if (li !== this.lineIndex) this.lineIndex = li;
     // Praise each line once it's over.
     while (this.scoredLines < lines.length && t > lines[this.scoredLines].end + 0.2) {
@@ -586,11 +671,141 @@ export class SingScreen extends LitElement {
   /** How well a lyric line went, for the praise after it. @param {import('../instruments/singing/song-model').Line} l */
   lineScore(l) {
     /** @type {number[]} */ const parts = [];
+    const inLine = (/** @type {Chord} */ c) => c.t >= l.start - 0.3 && c.t < l.end;
     if (this.scorer) parts.push(this.scorer.score(l.from, l.to));
-    if (this.noteScorer) parts.push(this.noteScorer.score(l.from, l.to));
+    if (this.waiter && this.mode === 'notes') parts.push(this.waiter.score((i) => i >= l.from && i < l.to));
+    else if (this.noteScorer) parts.push(this.noteScorer.score(l.from, l.to));
     // Chords that start during the line; a line with no new chord isn't judged on chords.
-    if (this.chordScorer && this.chordScorer.chords.some((c) => c.t >= l.start - 0.3 && c.t < l.end)) parts.push(this.chordScorer.score(l.start - 0.3, l.end));
+    if (this.strumScorer) parts.push(this.strumScorer.score(l.start - 0.3, l.end));
+    else if (this.waiter && this.mode === 'chords') { if (this.chords.some(inLine)) parts.push(this.waiter.score((i) => inLine(this.chords[i]))); }
+    else if (this.chordScorer && this.chords.some(inLine)) parts.push(this.chordScorer.score(l.start - 0.3, l.end));
     return parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : 0;
+  }
+
+  /**
+   * "Wait for me": stops the song at a note or chord nobody has played yet, and starts it again once it's played.
+   * @param {number} t @param {number | null} played @param {Float64Array | null} chroma
+   */
+  updateWait(t, played, chroma) {
+    const w = /** @type {Waiter} */ (this.waiter), player = /** @type {Player} */ (this.player);
+    const band = this.kid.ageBand;
+    const notes = this.playSong.notes;
+    const isRight = this.mode === 'notes'
+      ? (/** @type {number} */ i) => played != null && judge(played, notes[i].midi, GUITAR_LEVELS[band]).verdict === 'on'
+      : (/** @type {number} */ i) => !!chroma && judgeChord(chroma, this.chords[i].name, band).credit >= 0.5;
+    const r = w.update(t, performance.now() / 1000, isRight);
+    if (r.hit >= 0) {
+      const lane = this.mode === 'notes' ? this.tabLane : this.chordLane;
+      if (lane) lane.credit[r.hit] = w.credit[r.hit];
+    }
+    if (r.pause) {
+      player.pause();
+      this.waitPrompt = this.promptFor(w.index);
+    }
+    if (r.resume) {
+      this.waitPrompt = null;
+      if (this.phase === 'singing') player.play();
+    }
+  }
+
+  /** What to play now, in words: "3 on the B string", "Open G string", "Strum G". @param {number} i */
+  promptFor(i) {
+    if (this.mode === 'chords') return `🎸 Strum ${prettyChord(this.chords[i]?.name ?? '')}`;
+    const f = this.tabLane?.fingers[i], g = this.guitar;
+    if (!f || !g) return '🎸 Your turn';
+    const string = g.stringNames[f.string].toUpperCase();
+    return f.fret === 0 ? `🎸 Open ${string} string` : `🎸 Fret ${f.fret} on the ${string} string`;
+  }
+
+  /** Toggles "wait for me" (from the next start), saved on the kid's profile. */
+  toggleWait() {
+    this.waitOn = !this.waitOn;
+    store.updateKid(this.kid.id, { waitMode: this.waitOn }).catch((e) => console.warn('Could not save wait mode', e));
+  }
+
+  // --- Practising one line ---
+
+  /** Starts looping a lyric line: back to its start each time, a bit slower at first. @param {number} index */
+  startLoop(index) {
+    const line = this.lines[index];
+    if (!line || line.listen || !this.player) return;
+    const target = this.kid.speeds?.[this.song.id] ?? 1;
+    this.loopLine = { index, clean: 0, passes: 0, target };
+    this.loopedLines.add(index);
+    this.setLoopSpeed(Math.min(this.speed, 0.6));
+    this.rewindTo(index);
+  }
+
+  /** The looped line just ended: count it, maybe speed up, and go again. */
+  loopAgain() {
+    const loop = /** @type {Loop} */ (this.loopLine);
+    const score = this.lineScore(this.lines[loop.index]);
+    const clean = score >= 0.8 ? loop.clean + 1 : 0;
+    if (clean && this.speed < loop.target) {
+      const next = SPEEDS.find((v) => v > this.speed + 1e-9) ?? loop.target;
+      this.setLoopSpeed(Math.min(next, loop.target));
+    }
+    this.toast = { text: clean ? (clean >= 3 ? 'Nailed it! 🎯' : 'Clean! ✨') : lineRating(score) || 'Again!', key: Math.random() };
+    this.loopLine = { ...loop, clean, passes: loop.passes + 1 };
+    this.rewindTo(loop.index);
+  }
+
+  /** Back to just before a line, with that line's notes and chords not yet played. @param {number} index */
+  rewindTo(index) {
+    const line = this.lines[index], player = this.player;
+    if (!line || !player) return;
+    const lead = this.song.bpm ? 60 / this.song.bpm : 1;
+    const t0 = line.start - 0.3, t1 = line.end + 0.3;
+    for (const sc of [this.scorer, this.noteScorer]) {
+      if (!sc) continue;
+      for (let i = line.from; i < line.to; i++) { sc.hit[i] = 0; sc.seen[i] = 0; sc.voiced[i] = 0; }
+    }
+    for (const lane of [this.lane, this.tabLane]) lane?.credit.fill(0, line.from, line.to);
+    this.chords.forEach((c, i) => {
+      if (c.t + c.dur < t0 || c.t > t1) return;
+      if (this.chordScorer) { this.chordScorer.hit[i] = 0; this.chordScorer.played[i] = 0; }
+      if (this.chordLane) this.chordLane.credit[i] = 0;
+    });
+    this.strumScorer?.beats.forEach((b, i) => { if (b >= t0 && b < t1) /** @type {StrumScorer} */ (this.strumScorer).hit[i] = 0; });
+    if (this.waiter) {
+      const w = this.waiter;
+      const first = this.mode === 'notes' ? line.from : this.chords.findIndex((c) => c.t + c.dur > t0);
+      for (let i = Math.max(0, first); i < w.items.length && w.items[i].t < t1; i++) w.credit[i] = 0;
+      w.index = w.nextFrom(Math.max(0, first));
+      w.waiting = false; w.held = 0;
+      this.waitPrompt = null;
+    }
+    this.trail = [];
+    this.scoredLines = index;
+    this.lineIndex = index;
+    player.seek(line.start - lead);
+    if (this.phase === 'singing') player.play();
+  }
+
+  /** Loop speed: changes the song speed without saving it. @param {number} v */
+  setLoopSpeed(v) {
+    this.speed = v;
+    this.player?.setSpeed(v);
+  }
+
+  /** Stops looping and carries on with the song from where it is. */
+  stopLoop() {
+    if (!this.loopLine) return;
+    this.loopLine = null;
+    this.setLoopSpeed(SPEEDS.includes(this.kid.speeds?.[this.song.id] ?? 1) ? (this.kid.speeds?.[this.song.id] ?? 1) : 1);
+  }
+
+  /** Tapping the lyric line while playing: loop it (or stop looping). */
+  tapLine() {
+    if (this.phase !== 'singing' && this.phase !== 'paused') return;
+    if (this.loopLine) this.stopLoop();
+    else this.startLoop(this.lineIndex);
+  }
+
+  /** From the results: start again, looping a tricky line. @param {number} index */
+  practiceLine(index) {
+    this.pendingLoop = index;
+    this.again();
   }
 
   /** Mic levels, and the steadiness meter while holding a long note. Updated directly (every frame), not through Lit. @param {number} t */
@@ -758,31 +973,74 @@ export class SingScreen extends LitElement {
   togglePause() {
     if (!this.player) return;
     if (this.phase === 'singing') { this.player.pause(); this.phase = 'paused'; }
-    else if (this.phase === 'paused') { this.player.play(); this.phase = 'singing'; }
+    else if (this.phase === 'paused') { if (!this.waiter?.waiting) this.player.play(); this.phase = 'singing'; }
   }
 
   async finish() {
     if (this.phase === 'done' || (!this.scorer && !this.noteScorer && !this.chordScorer)) return;
+    const lines = this.lines.map((l, index) => ({ l, index })).filter(({ l }) => !l.listen);
+    // Lines that were looped are practice; the rest of the song is scored as usual.
+    const scoredLines = lines.filter(({ index }) => !this.loopedLines.has(index));
+    const looped = this.loopedLines.size > 0;
+    const avg = (/** @type {number[]} */ xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
     // The instrument's score, or the voice's when singing alone. Strumming and singing: both count equally.
-    const inst = this.noteScorer ? { score: this.noteScorer.score(), effort: effortOf(this.noteScorer) }
-      : this.chordScorer ? { score: this.chordScorer.score(), effort: this.chordScorer.effort() } : null;
+    const instWhole = this.strumScorer ? { score: this.strumScorer.score(), effort: this.strumScorer.effort() }
+      : this.waiter ? { score: this.waiter.score(), effort: this.waiter.effort() }
+        : this.noteScorer ? { score: this.noteScorer.score(), effort: effortOf(this.noteScorer) }
+          : this.chordScorer ? { score: this.chordScorer.score(), effort: this.chordScorer.effort() } : null;
     const voice = this.scorer ? { score: this.scorer.score(), effort: effortOf(this.scorer) } : null;
+    const inst = instWhole;
     const main = inst ?? /** @type {{ score: number, effort: number }} */ (voice);
     const both = inst && voice;
-    const score = both ? (inst.score + voice.score) / 2 : main.score;
+    const score = looped ? avg(scoredLines.map(({ l }) => this.lineScore(l))) : both ? (inst.score + voice.score) / 2 : main.score;
     const stars = starsFor(score);
+    // The two worst lines (if they went badly), to practise.
+    const tricky = lines.map(({ l, index }) => ({ index, text: l.text, s: this.lineScore(l) }))
+      .filter((x) => x.s < 0.5).sort((a, b) => a.s - b.s).slice(0, 2).sort((a, b) => a.index - b.index)
+      .map(({ index, text }) => ({ index, text }));
     /** @type {Result} */
-    const result = { score, stars, effort: main.effort, ...(both ? { instScore: inst.score, singScore: voice.score } : {}) };
+    const result = {
+      score, stars, effort: main.effort, tricky, practiceOnly: looped && !scoredLines.length,
+      ...(both ? { instScore: inst.score, singScore: voice.score } : {}),
+    };
+    const missed = this.missedNow();
+    const seconds = Math.round((performance.now() - this.startedAt) / 1000);
+    const wait = !!this.waiter;
     this.result = result;
+    this.loopLine = null;
     this.phase = 'done';
     this.teardown();
+    if (result.practiceOnly) return;
     try {
       const play = playKey(this.play);
-      await store.recordSession(this.kid.id, {
-        songId: this.song.id, songTitle: this.song.title, score, stars, effort: main.effort, speed: this.speed,
-        ...(play === 'voice' ? {} : { play }), ...(both ? { singScore: voice.score } : {}),
-      }, bestKey(this.song.id, this.play));
+      const earned = await store.recordSession(this.kid.id, {
+        songId: this.song.id, songTitle: this.song.title, score, stars, effort: main.effort, speed: this.speed, seconds,
+        ...(play === 'voice' ? {} : { play }), ...(both ? { singScore: voice.score } : {}), ...(wait ? { wait } : {}),
+        ...(Object.keys(missed).length ? { missed } : {}),
+      }, bestKey(this.song.id, this.play, wait), {
+        chords: this.mode === 'chords' && !this.strumming,
+        lessons: this.guitar ? lessonsFor(this.guitar.id) : [],
+      });
+      if (this.result === result) this.result = { ...result, ...earned };
     } catch (e) { console.warn('Could not save the result', e); }
+  }
+
+  /** Notes ("F♯") and chords ("G7") that were missed, with how many times. */
+  missedNow() {
+    /** @type {Record<string, number>} */ const out = {};
+    const add = (/** @type {string} */ k) => { out[k] = (out[k] ?? 0) + 1; };
+    const notes = this.playSong.notes;
+    const noteCredit = this.waiter && this.mode === 'notes' ? (/** @type {number} */ i) => /** @type {Waiter} */ (this.waiter).credit[i]
+      : this.noteScorer ? (/** @type {number} */ i) => /** @type {Scorer} */ (this.noteScorer).noteCredit(i)
+        : this.scorer ? (/** @type {number} */ i) => /** @type {Scorer} */ (this.scorer).noteCredit(i) : null;
+    if (noteCredit) notes.forEach((n, i) => { if (!unscored(n) && n.dur > 0 && noteCredit(i) < 0.3) add(pitchLabel(n.midi, 'letters')); });
+    if (this.mode === 'chords' && !this.strumming) {
+      this.chords.forEach((c, i) => {
+        const credit = this.waiter ? this.waiter.credit[i] : this.chordScorer?.chordCredit(i) ?? 1;
+        if (credit < 0.3) add(c.name);
+      });
+    }
+    return out;
   }
 
   again() {
@@ -794,6 +1052,7 @@ export class SingScreen extends LitElement {
     this.current = null;
     this.noteIndex = -1;
     this.progress = 0;
+    this.loopLine = null;
     void this.start();
   }
 
@@ -830,6 +1089,9 @@ export class SingScreen extends LitElement {
           <span>${Math.round(this.speed * 100)}%</span>
           <button @click=${() => this.stepSpeed(1)} ?disabled=${this.speed >= SPEEDS[SPEEDS.length - 1]} aria-label="Faster">🐇</button>
         </span>
+        ${this.waitAllowed ? html`<button class=${this.waitOn ? 'on' : ''} @click=${this.toggleWait}
+          title="Wait for me: the song stops at each ${this.mode === 'chords' ? 'chord' : 'note'} until you play it${this.phase === 'singing' || this.phase === 'paused' ? ' (from the next start)' : ''}"
+          >⏯ ${this.waitOn ? 'Wait: on' : 'Wait: off'}</button>` : nothing}
         ${document.fullscreenEnabled ? html`<button @click=${this.toggleTv} title="Big screen">⛶</button>` : nothing}
         ${this.phase === 'singing' || this.phase === 'paused'
           ? html`<button @click=${this.togglePause}>${this.phase === 'paused' ? '▶' : '❚❚'}</button>` : nothing}
@@ -845,6 +1107,11 @@ export class SingScreen extends LitElement {
         ${this.renderDiagrams()}
         <div class="steady" aria-hidden="true">🌊 Steady<div class="bar"><div></div></div></div>
         ${this.toast ? keyed(this.toast.key, html`<div class="toast">${this.toast.text}</div>`) : nothing}
+        ${this.waitPrompt && this.phase === 'singing' ? html`<div class="wait-prompt">${this.waitPrompt}</div>` : nothing}
+        ${this.loopLine && (this.phase === 'singing' || this.phase === 'paused') ? html`<div class="loop-bar">
+          <span>🔁 ${Math.round(this.speed * 100)}%${this.loopLine.clean ? ` · ${this.loopLine.clean} clean` : ''}</span>
+          <button @click=${this.stopLoop}>Stop practising</button>
+        </div>` : nothing}
         ${this.kid.ageBand === 'older' && this.current && this.phase === 'singing'
           ? html`<div class="note-name">${this.noteNames === 'off' ? noteName(Math.round(this.current.midi)) : `${pitchLabel(this.current.midi, this.noteNames)}${noteName(Math.round(this.current.midi)).replace(/^[^\d-]+/, '')}`}${this.centsLabel()}</div>` : nothing}
         ${this.guitar && this.phase !== 'done' ? html`<button class="help-btn" title="How does this work?" aria-label="How does this work?" @click=${this.openHelp}>?</button>` : nothing}
@@ -878,7 +1145,8 @@ export class SingScreen extends LitElement {
   }
 
   renderKey() {
-    if (this.phase === 'done') return nothing;
+    // Lessons are written where the guitar plays them: no key changes.
+    if (this.phase === 'done' || this.song.lesson) return nothing;
     const fine = !this.song.audioPath;
     const label = shiftLabel(this.effectiveShift());
     return html`<div class="key">
@@ -908,8 +1176,10 @@ export class SingScreen extends LitElement {
     const nextText = !next ? '' : next.listen ? '🎧 Listen…' : line.listen ? `🎤 Your turn: ${next.text}` : next.text;
     return html`
       <div class="lyrics">
-        ${line.listen ? html`<div class="line listen">🎧 Listen… ${line.text}</div>` : html`<div class="line">${parts}</div>`}
+        ${line.listen ? html`<div class="line listen">🎧 Listen… ${line.text}</div>`
+          : html`<div class="line tappable" title="Tap to practise this line" @click=${() => this.tapLine()}>${parts}</div>`}
         <div class="next">${nextText}</div>
+        ${this.phase === 'singing' && !this.loopLine && !line.listen && this.kid.ageBand !== 'little' && !this.song.lesson ? html`<div class="loop-hint">Tap the words to practise this line 🔁</div>` : nothing}
       </div>`;
   }
 
@@ -1021,7 +1291,20 @@ export class SingScreen extends LitElement {
         const r = this.result ?? { score: 0, stars: 1, effort: 0 };
         const cheers = ['Nice try!', this.guitar ? 'Good playing!' : 'Good singing!', 'Great job!', 'Wonderful!', 'Superstar!'];
         const pct = (/** @type {number} */ v) => `${Math.round(v * 100)}%`;
-        const effort = this.mode === 'voice'
+        if (r.practiceOnly) {
+          return html`<div class="overlay"><div class="panel">
+            <div class="big-emoji">🔁</div>
+            <h2>Good practice!</h2>
+            <div class="effort">Now try the whole song.</div>
+            <div class="row" style="justify-content:center">
+              <button class="primary big" @click=${this.again}>▶ Whole song</button>
+              <button class="big" @click=${this.exit}>More songs</button>
+            </div>
+          </div></div>`;
+        }
+        const effort = this.strumming
+          ? (r.score >= 0.8 ? '🥁 Right on the beat!' : r.score >= 0.4 ? `🥁 ${pct(r.score)} of beats in time` : '🥁 Strum when the dot reaches the line!')
+          : this.mode === 'voice'
           ? (r.effort >= 0.9 ? '🎤 You sang every line!' : r.effort >= 0.5 ? `🎤 You sang ${pct(r.effort)} of the notes` : '🎤 Try singing along with every line next time!')
           : this.mode === 'notes'
             ? (r.effort >= 0.9 ? '🎸 You played every note!' : r.effort >= 0.5 ? `🎸 You played ${pct(r.effort)} of the notes` : '🎸 Try playing along with every note next time!')
@@ -1034,7 +1317,18 @@ export class SingScreen extends LitElement {
           <h2>${cheers[r.stars - 1]}</h2>
           <div class="stars">${[1, 2, 3, 4, 5].map((i) => html`<span class=${i <= r.stars ? '' : 'dim'} style="animation-delay:${i * 0.15}s">⭐</span>`)}</div>
           <div class="effort">${effort}</div>
-          ${little ? nothing : html`<div class="score">${detail}</div>`}
+          ${little || this.strumming ? nothing : html`<div class="score">${detail}${this.waiter ? ' · ⏯ waited' : ''}</div>`}
+          ${(r.stickers ?? []).map((id) => {
+            const st = stickerById(id);
+            return st ? html`<div class="sticker-new"><span class="big">${st.emoji}</span><span>New sticker: ${st.name}!</span></div>` : nothing;
+          })}
+          ${(r.streak ?? 0) >= 2 ? html`<div class="streak">🔥 ${r.streak} days in a row!</div>` : nothing}
+          ${r.tricky?.length && !this.song.lesson?.mode.startsWith('strum') ? html`<div class="tricky">
+            <div class="muted">Tricky spots:</div>
+            ${r.tricky.map((x) => html`<div class="row"><span>“${x.text || '…'}”</span>
+              <button @click=${() => this.practiceLine(x.index)}>🔁 Practise it</button></div>`)}
+          </div>` : nothing}
+          ${this.song.lesson && r.stars < 3 ? html`<div class="muted">Get 3 ⭐ to open the next lesson.</div>` : nothing}
           <div class="row" style="justify-content:center">
             <button class="primary big" @click=${this.again}>${this.guitar ? '↺ Play again' : '↺ Sing again'}</button>
             <button class="big" @click=${this.exit}>More songs</button>

@@ -3,6 +3,16 @@ import { prettyChord } from './fretboard.js';
 /** @typedef {import('../../types').Chord} Chord */
 
 const PAST = 1.6;
+
+/** Every beat from the first chord to the end of the last (song seconds). @param {Chord[]} chords @param {number} beat seconds per beat */
+export function beatTimes(chords, beat) {
+  if (!chords.length || !(beat > 0.15)) return [];
+  const first = chords[0].t, last = chords[chords.length - 1];
+  const end = last.t + last.dur;
+  /** @type {number[]} */ const out = [];
+  for (let k = 0; first + k * beat < end - 0.05; k++) out.push(first + k * beat);
+  return out;
+}
 const AHEAD = 4.4;
 
 /**
@@ -13,7 +23,7 @@ export class ChordLane {
   /**
    * @param {HTMLCanvasElement} canvas
    * @param {Chord[]} chords
-   * @param {{ beat?: number, compact?: boolean }} [opts] beat: seconds per beat, for strum ticks.
+   * @param {{ beat?: number, compact?: boolean, strum?: boolean }} [opts] beat: seconds per beat, for strum ticks. strum: big ticks that light up when strummed in time.
    */
   constructor(canvas, chords, opts = {}) {
     this.canvas = canvas;
@@ -21,6 +31,8 @@ export class ChordLane {
     this.chords = chords;
     this.opts = opts;
     this.credit = new Float32Array(chords.length);
+    /** Strum lesson: which beats were strummed in time (same order as beatTimes). @type {Uint8Array | null} */
+    this.hits = null;
     this.w = 0; this.h = 0;
   }
 
@@ -54,15 +66,27 @@ export class ChordLane {
     // Strum ticks on every beat.
     const beat = this.opts.beat;
     if (beat && beat > 0.15) {
-      const first = this.chords[0]?.t ?? 0;
-      const end = this.chords.length ? this.chords[this.chords.length - 1].t + this.chords[this.chords.length - 1].dur : 0;
-      const k0 = Math.ceil((t - PAST - first) / beat), k1 = Math.floor((t + AHEAD - first) / beat);
-      ctx.fillStyle = 'rgba(255,255,255,0.35)';
-      for (let k = Math.max(0, k0); k <= k1; k++) {
-        const bt = first + k * beat;
-        if (bt > end) break;
+      const beats = beatTimes(this.chords, beat);
+      const strum = !!this.opts.strum;
+      for (let k = 0; k < beats.length; k++) {
+        const bt = beats[k];
+        if (bt < t - PAST - 0.2) continue;
+        if (bt > t + AHEAD + 0.2) break;
         const x = this.x(bt, t);
-        ctx.fillRect(x - 1, top + bandH + 6, 2, compact ? 6 : 12);
+        if (strum) {
+          // Big beat dots: green when strummed in time, grey when missed.
+          const hit = this.hits?.[k];
+          ctx.fillStyle = hit ? '#4ADE80' : bt < t - 0.2 ? 'rgba(255,255,255,0.2)' : '#FBBF24';
+          ctx.beginPath(); ctx.arc(x, top + bandH + 24, hit ? 13 : 10, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#1E1240';
+          ctx.font = '900 13px system-ui, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(String((k % 4) + 1), x, top + bandH + 25);
+          ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+        } else {
+          ctx.fillStyle = 'rgba(255,255,255,0.35)';
+          ctx.fillRect(x - 1, top + bandH + 6, 2, compact ? 6 : 12);
+        }
       }
     }
 

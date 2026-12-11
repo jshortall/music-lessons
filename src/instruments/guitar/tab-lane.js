@@ -1,5 +1,5 @@
 import { pitchLabel } from '../singing/song-model.js';
-import { fingerMelody } from './fretboard.js';
+import { fingerMelody, fingerForFret } from './fretboard.js';
 
 /** @typedef {import('../../types').Note} Note */
 /** @typedef {import('./fretboard').Guitar} Guitar */
@@ -114,12 +114,25 @@ export class TabLane {
       ctx.font = `900 ${Math.round(barH * 0.62)}px system-ui, sans-serif`;
       const fx = x0 + barH * 0.32;
       ctx.fillText(fretText, fx, y + 1);
+      // Which finger to use (first position), as a small circle at the end of the bar.
+      const finger = f && !n.listen ? fingerForFret(f.fret) : 0;
+      if (finger && width > barH * 1.6) {
+        const cx = x0 + width - barH * 0.36, cr = barH * 0.26;
+        ctx.beginPath(); ctx.arc(cx, y, cr, 0, Math.PI * 2);
+        ctx.fillStyle = past ? 'rgba(0,0,0,0.25)' : '#FBBF24'; ctx.fill();
+        ctx.fillStyle = past ? 'rgba(0,0,0,0.5)' : '#3B2A00';
+        ctx.font = `900 ${Math.round(cr * 1.3)}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(String(finger), cx, y + 1);
+        ctx.textAlign = 'start';
+        ctx.fillStyle = past ? 'rgba(0,0,0,0.5)' : n.golden && !active ? '#4A3200' : '#fff';
+      }
       const label = pitchLabel(n.midi, names);
       if (label && !n.listen) {
         const fw = ctx.measureText(fretText).width;
         ctx.font = `700 ${Math.round(barH * 0.38)}px system-ui, sans-serif`;
         const lw = ctx.measureText(label).width;
-        if (width > fw + lw + barH * 0.6) ctx.fillText(label, fx + fw + 6, y + 2);
+        if (width > fw + lw + barH * (finger ? 1.3 : 0.6)) ctx.fillText(label, fx + fw + 6, y + 2);
         else { ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText(label, x0, y - barH / 2 - 9); }
       }
       ctx.textBaseline = 'alphabetic';

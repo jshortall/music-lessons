@@ -1,5 +1,6 @@
 import { parseSong } from './notation.js';
 import { SEASONAL } from './seasonal.js';
+import { LESSONS } from '../../guitar/lessons.js';
 
 /** @typedef {import('./notation').SongSource} SongSource */
 /** @typedef {import('../../../types').Song} Song */
@@ -167,8 +168,8 @@ const SOURCES = [
 /** @type {Song[]} */
 export const BUILTIN_SONGS = [...SOURCES, ...SEASONAL].map(parseSong);
 
-/** @type {Map<string, Song>} */
-export const BUILTIN_BY_ID = new Map(BUILTIN_SONGS.map((s) => [s.id, s]));
+/** Built-in songs and guitar lessons, by id (lessons aren't in BUILTIN_SONGS: they have their own path). @type {Map<string, Song>} */
+export const BUILTIN_BY_ID = new Map([...BUILTIN_SONGS, ...LESSONS].map((s) => [s.id, s]));
 
 /** Songs a new kid profile gets. */
 export const DEFAULT_SONG_IDS = ['builtin:twinkle', 'builtin:mary-lamb', 'builtin:happy-birthday', 'builtin:warmup-scale', 'builtin:match-note', 'builtin:echo-me'];

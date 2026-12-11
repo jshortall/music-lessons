@@ -29,7 +29,8 @@
  * @property {string} [artist]
  * @property {'builtin' | 'kar' | 'ultrastar'} source
  * @property {'song' | 'warmup'} [kind]
- * @property {'kids' | 'christmas' | 'hymn'} [category] Section on the song screen (default kids).
+ * @property {'kids' | 'christmas' | 'hymn' | 'lesson'} [category] Section on the song screen (default kids). Lessons have their own path.
+ * @property {Lesson} [lesson] Set on guitar lessons.
  * @property {Note[]} notes Sorted by time.
  * @property {number[]} lineStarts Index into `notes` where each lyric line starts (always begins with 0).
  * @property {number} duration Length of the backing track (s).
@@ -43,6 +44,14 @@
  * @property {string} [emoji] Shown on the song tile.
  * @property {'off'} [guide] Start with the guide melody off (echo exercises).
  * @property {Chord[]} [chords] Chords for guitar (built-in songs only for now).
+ */
+
+/**
+ * A step on an instrument's lesson path.
+ * @typedef {object} Lesson
+ * @property {'guitar' | 'loog'} instrument
+ * @property {number} step 1, 2, 3… in order.
+ * @property {'notes' | 'chords' | 'strum'} mode strum: scored on strumming in time, not on the chord.
  */
 
 /** @typedef {'little' | 'early' | 'older'} AgeBand */
@@ -71,6 +80,9 @@
  * @property {boolean} [chords] Guitar chords are allowed (otherwise guitar plays the melody only).
  * @property {Record<string, PlayKey>} [plays] The way they last played each song, by song id.
  * @property {Record<string, number>} [keys] Key change per song on an instrument, by "<songId>|<instrument>".
+ * @property {boolean} [waitMode] "Wait for me" on guitar: the song stops at each note until it's played (default on for under 6).
+ * @property {{ days: number, last: string }} [streak] Days in a row with practice; `last` is the local date (YYYY-MM-DD).
+ * @property {string[]} [stickers] Sticker ids earned (see src/stickers.js).
  */
 
 /**
@@ -101,6 +113,9 @@
  * @property {number} [speed] Song speed it was sung at (1 = normal).
  * @property {PlayKey} [play] How it was played (missing = singing).
  * @property {number} [singScore] Singing score when singing and playing at once (0–1).
+ * @property {boolean} [wait] Played with "wait for me".
+ * @property {number} [seconds] How long it took, including waits.
+ * @property {Record<string, number>} [missed] How many times each note ("F♯") or chord ("G7") was missed.
  * @property {import('firebase/firestore').Timestamp} [at]
  */
 

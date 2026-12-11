@@ -70,7 +70,31 @@ export class GuitarHelp extends LitElement {
     return svg`
       <rect x=${x} y=${y - 15} width="78" height="30" rx="13" fill=${fill} stroke=${now ? '#fff' : 'none'} stroke-width="3" />
       <text x=${x + 11} y=${y + 8} fill="#fff" font-size="22" font-weight="900">${fret}</text>
-      <text x=${x + 30} y=${y + 6} fill="#fff" font-size="14" font-weight="700">${name}</text>`;
+      <text x=${x + 30} y=${y + 6} fill="#fff" font-size="14" font-weight="700">${name}</text>
+      ${+fret >= 1 && +fret <= 4 ? svg`<circle cx=${x + 64} cy=${y} r="10" fill="#FBBF24" /><text x=${x + 64} y=${y + 5} text-anchor="middle" fill="#3B2A00" font-size="13" font-weight="900">${fret}</text>` : ''}`;
+  }
+
+  /** The fretting hand with its fingers numbered, as on the bars and the chord charts. */
+  hand() {
+    const fingers = [[1, 'pointer', 78], [2, 'middle', 148], [3, 'ring', 218], [4, 'pinkie', 288]];
+    return svg`<svg viewBox="0 0 360 110">
+      ${fingers.map(([n, name, x]) => svg`
+        <circle cx=${x} cy="40" r="22" fill="#FBBF24" />
+        <text x=${x} y="49" text-anchor="middle" fill="#3B2A00" font-size="26" font-weight="900">${n}</text>
+        <text x=${x} y="90" text-anchor="middle" fill="currentColor" font-size="15" font-weight="700">${name}</text>`)}
+    </svg>`;
+  }
+
+  /** The "Wait for me" step, shown for notes and chords alike. @returns {Step} */
+  waitStep() {
+    return {
+      title: 'Wait for me',
+      art: svg`<svg viewBox="0 0 360 90">
+        <rect x="70" y="18" width="220" height="54" rx="16" fill="rgba(20,14,50,0.85)" stroke="#FBBF24" stroke-width="2" />
+        <text x="180" y="53" text-anchor="middle" fill="#fff" font-size="20" font-weight="900">🎸 Your turn!</text>
+      </svg>`,
+      text: html`<p>With <b>⏯ Wait: on</b> (at the top), the song stops at each ${this.mode === 'chords' ? 'chord' : 'note'} until you play it, so you can take your time. When it gets easy, turn it off and play along in time.</p>`,
+    };
   }
 
   nowLine(x = 120, h = 170) {
@@ -94,7 +118,13 @@ export class GuitarHelp extends LitElement {
       {
         title: 'The number is the fret',
         art: this.strings((y) => svg`${this.bar(60, y(s1), '0', g.stringNames[s1], PURPLE)}${this.bar(200, y(s2), '3', noteOn(g, s2, 3), PURPLE)}`),
-        text: html`<p>A note sits on the string to play. The big number says which fret to press: <b>3</b> means put a finger just behind the 3rd fret. <b>0</b> means play the string open, with no finger. The small letter is the note's name.</p>`,
+        text: html`<p>A note sits on the string to play. The big number says which fret to press: <b>3</b> means put a finger just behind the 3rd fret. <b>0</b> means play the string open, with no finger. The small letter is the note's name, and the <b style="color:#B45309">gold circle</b> says which finger to use.</p>`,
+      },
+      {
+        title: 'Finger numbers',
+        light: true,
+        art: this.hand(),
+        text: html`<p>Your fingers have numbers: <b>1</b> is your pointer, <b>2</b> middle, <b>3</b> ring and <b>4</b> pinkie. Near the top of the neck, use the finger with the same number as the fret: fret 2 → finger 2.</p>`,
       },
       {
         title: 'Play it at the dotted line',
@@ -122,6 +152,7 @@ export class GuitarHelp extends LitElement {
         </svg>`,
         text: html`<p>At the top of the dotted line you see the note you're playing. <b>Green</b> means it's right. <b>▲</b> means go higher (one fret up, toward the body); <b>▼</b> means go lower. Too fast? Use 🐢 to slow the song down.</p>`,
       },
+      this.waitStep(),
     ];
   }
 
@@ -153,7 +184,7 @@ export class GuitarHelp extends LitElement {
             <b>✕</b><span>Don't play this string</span>
           </div>
         </div>`,
-        text: html`<p>The lines going down are the strings: the thickest string on the left. The lines across are the frets, starting at the top of the neck. The big chart is the chord now; the small one is the chord coming next.</p>`,
+        text: html`<p>The lines going down are the strings: the thickest string on the left. The lines across are the frets, starting at the top of the neck. The number in each dot is the finger: <b>1</b> pointer, <b>2</b> middle, <b>3</b> ring, <b>4</b> pinkie. <b>○</b> means play the string open; <b>✕</b> means don't play it. The big chart is the chord now; the small one is the chord coming next.</p>`,
       },
       {
         title: 'The app listens',
@@ -165,6 +196,7 @@ export class GuitarHelp extends LitElement {
         text: html`<p>When it hears the right chord, the block turns <b>green</b>. Under the blocks you can see which chord it hears. Played chords stay green afterward, so you can see how you did. Too fast? Use 🐢 to slow the song down.</p>`,
       },
     ];
+    if (!this.sings) steps.push(this.waitStep());
     if (this.sings) {
       steps.push({
         title: 'Sing along too',
