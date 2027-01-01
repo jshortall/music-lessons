@@ -50,6 +50,9 @@ export class GuitarHelp extends LitElement {
     this.step = 0;
   }
 
+  /** Shown in the "your turn" picture. */
+  get emoji() { return '🎸'; }
+
   close() { this.dispatchEvent(new Event('close')); }
 
   /** Strings as lines, thinnest at the top, with their names. @param {(y: (s: number) => number) => unknown} [extra] */
@@ -91,7 +94,7 @@ export class GuitarHelp extends LitElement {
       title: 'Wait for me',
       art: svg`<svg viewBox="0 0 360 90">
         <rect x="70" y="18" width="220" height="54" rx="16" fill="rgba(20,14,50,0.85)" stroke="#FBBF24" stroke-width="2" />
-        <text x="180" y="53" text-anchor="middle" fill="#fff" font-size="20" font-weight="900">🎸 Your turn!</text>
+        <text x="180" y="53" text-anchor="middle" fill="#fff" font-size="20" font-weight="900">${this.emoji} Your turn!</text>
       </svg>`,
       text: html`<p>With <b>⏯ Wait: on</b> (at the top), the song stops at each ${this.mode === 'chords' ? 'chord' : 'note'} until you play it, so you can take your time. When it gets easy, turn it off and play along in time.</p>`,
     };
@@ -211,7 +214,10 @@ export class GuitarHelp extends LitElement {
   }
 
   render() {
-    if (!this.guitar) return nothing;
+    return this.guitar ? this.renderSteps() : nothing;
+  }
+
+  renderSteps() {
     const steps = this.mode === 'chords' ? this.chordSteps() : this.notesSteps();
     const i = Math.min(this.step, steps.length - 1);
     const s = steps[i];

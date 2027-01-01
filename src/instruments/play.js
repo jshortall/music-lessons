@@ -1,4 +1,4 @@
-// What a kid plays and how: singing, guitar or Loog melody notes, guitar chords, or chords while singing.
+// What a kid plays and how: singing, guitar, Loog or piano melody notes, chords, or chords while singing.
 
 /** @typedef {import('../types').Kid} Kid */
 /** @typedef {import('../types').Song} Song */
@@ -10,12 +10,13 @@ export const INSTRUMENTS = {
   voice: { id: 'voice', label: 'Singing', emoji: '🎤' },
   guitar: { id: 'guitar', label: 'Guitar', emoji: '🎸' },
   loog: { id: 'loog', label: 'Loog Pro', emoji: '🎸' },
+  piano: { id: 'piano', label: 'Piano', emoji: '🎹' },
 };
 
 /**
  * @typedef {object} Play
  * @property {InstrumentId} instrument
- * @property {boolean} chords Strum chords instead of playing the melody (guitars only).
+ * @property {boolean} chords Play chords instead of the melody (not for singing).
  * @property {boolean} sing Also sing (with chords).
  */
 
@@ -68,7 +69,8 @@ export function playOptions(kid, song, { twoInputs }) {
     out.push({ instrument, chords: false, sing: false });
     if (chordsOk) {
       out.push({ instrument, chords: true, sing: false });
-      if (sings && twoInputs) out.push({ instrument, chords: true, sing: true });
+      // Not on the piano: a mic would hear the keyboard's own speaker and score it as singing.
+      if (sings && twoInputs && instrument !== 'piano') out.push({ instrument, chords: true, sing: true });
     }
   }
   return out;
@@ -94,7 +96,7 @@ export const bestKey = (songId, p, wait = false) => (p.instrument === 'voice' ? 
 /**
  * The lessons a kid can take, per instrument they play, with whether each is passed (3+ stars) or open.
  * A lesson opens once the one before it is passed.
- * @param {Kid} kid @param {Song[]} all Lessons in path order (from guitar/lessons.js).
+ * @param {Kid} kid @param {Song[]} all Lessons in path order (from lessons.js).
  * @returns {Array<{ instrument: InstrumentId, lessons: Array<{ song: Song, stars: number, passed: boolean, open: boolean }> }>}
  */
 export function lessonPaths(kid, all) {

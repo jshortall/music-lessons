@@ -30,7 +30,7 @@
  * @property {'builtin' | 'kar' | 'ultrastar'} source
  * @property {'song' | 'warmup'} [kind]
  * @property {'kids' | 'christmas' | 'hymn' | 'lesson'} [category] Section on the song screen (default kids). Lessons have their own path.
- * @property {Lesson} [lesson] Set on guitar lessons.
+ * @property {Lesson} [lesson] Set on instrument lessons.
  * @property {Note[]} notes Sorted by time.
  * @property {number[]} lineStarts Index into `notes` where each lyric line starts (always begins with 0).
  * @property {number} duration Length of the backing track (s).
@@ -43,20 +43,21 @@
  * @property {number} [transpose] Semitones applied to the melody notes on import (already included in `notes`).
  * @property {string} [emoji] Shown on the song tile.
  * @property {'off'} [guide] Start with the guide melody off (echo exercises).
- * @property {Chord[]} [chords] Chords for guitar (built-in songs only for now).
+ * @property {Chord[]} [chords] Chords for guitar and piano (built-in songs only for now).
  */
 
 /**
  * A step on an instrument's lesson path.
  * @typedef {object} Lesson
- * @property {'guitar' | 'loog'} instrument
+ * @property {'guitar' | 'loog' | 'piano'} instrument
  * @property {number} step 1, 2, 3… in order.
  * @property {'notes' | 'chords' | 'strum'} mode strum: scored on strumming in time, not on the chord.
+ * @property {'left'} [hand] Piano: played with the left hand (finger numbers).
  */
 
 /** @typedef {'little' | 'early' | 'older'} AgeBand */
 
-/** @typedef {'voice' | 'guitar' | 'loog'} InstrumentId Singing counts as an instrument. */
+/** @typedef {'voice' | 'guitar' | 'loog' | 'piano'} InstrumentId Singing counts as an instrument. */
 
 /**
  * How a kid plays one song: e.g. "voice", "guitar" (melody notes), "loog-chords", "guitar-chords-sing" (strum and sing).
@@ -77,10 +78,10 @@
  * @property {Record<string, number>} [speeds] Song speed per song id (1 = normal), set while singing.
  * @property {import('./instruments/singing/song-model.js').NoteNames} [noteNames] Note names on the bars and the voice (default letters).
  * @property {InstrumentId[]} [instruments] What this kid plays (default: singing only).
- * @property {boolean} [chords] Guitar chords are allowed (otherwise guitar plays the melody only).
+ * @property {boolean} [chords] Chords are allowed (otherwise instruments play the melody only).
  * @property {Record<string, PlayKey>} [plays] The way they last played each song, by song id.
  * @property {Record<string, number>} [keys] Key change per song on an instrument, by "<songId>|<instrument>".
- * @property {boolean} [waitMode] "Wait for me" on guitar: the song stops at each note until it's played (default on for under 6).
+ * @property {boolean} [waitMode] "Wait for me" on instruments: the song stops at each note until it's played (default on for under 6).
  * @property {{ days: number, last: string }} [streak] Days in a row with practice; `last` is the local date (YYYY-MM-DD).
  * @property {string[]} [stickers] Sticker ids earned (see src/stickers.js).
  */

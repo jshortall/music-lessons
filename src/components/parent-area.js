@@ -7,7 +7,8 @@ import { soundCheck, offsetFromRoundTrip, safeGuideIndex, LEAK_LIMIT } from '../
 import { unlockAudio } from '../instruments/singing/player.js';
 import { deviceSettings, updateDeviceSettings, hasTwoInputs } from '../device.js';
 import { INSTRUMENTS, kidInstruments, parsePlay, playLabel, lessonPaths } from '../instruments/play.js';
-import { LESSONS } from '../instruments/guitar/lessons.js';
+import { LESSONS } from '../instruments/lessons.js';
+import { MidiKeyboard } from '../instruments/piano/midi.js';
 import { STICKERS, currentStreak } from '../stickers.js';
 import { minutesPerWeek, oftenMissed } from '../history.js';
 import { allSections, defaultSectionId, groupBySection, sectionOf } from '../sections.js';
@@ -48,6 +49,7 @@ export class ParentArea extends LitElement {
     newSection: { state: true },
     inputs: { state: true },
     inputsError: { state: true },
+    pianoStatus: { state: true },
   };
 
   static styles = [shared, css`
@@ -112,6 +114,8 @@ export class ParentArea extends LitElement {
     /** Audio inputs on this device, once listed. @type {MediaDeviceInfo[] | null} */
     this.inputs = null;
     this.inputsError = '';
+    /** Result of "Find the keyboard". */
+    this.pianoStatus = '';
   }
 
   get hasPin() { return !!store.family.pinHash; }
@@ -230,7 +234,7 @@ export class ParentArea extends LitElement {
           <div class="muted hint">Under 6: very forgiving, few words. 6–9: encouraging. 10–13: stricter, shows the octave and %.</div>
         </div>
         <div class="field"><label>Instruments</label>
-          <div class="row">${/** @type {InstrumentId[]} */ (['voice', 'guitar', 'loog']).map((id) => {
+          <div class="row">${/** @type {InstrumentId[]} */ (['voice', 'guitar', 'loog', 'piano']).map((id) => {
             const on = kidInstruments(/** @type {Kid} */ (k)).includes(id);
             return html`<label class="row" style="gap:6px"><input type="checkbox" .checked=${on} @change=${(/** @type {Event} */ e) => {
               const checked = /** @type {HTMLInputElement} */ (e.target).checked;
@@ -239,17 +243,17 @@ export class ParentArea extends LitElement {
             }}>${INSTRUMENTS[id].emoji} ${INSTRUMENTS[id].label}</label>`;
           })}</div>
           ${k.instruments && !k.instruments.length ? html`<div class="error hint">Pick at least one.</div>` : nothing}
-          <div class="muted hint">Singing counts as an instrument. With more than one, the kid picks how to play when they choose a song. Loog Pro is the 3-string guitar (G B E).</div>
+          <div class="muted hint">Singing counts as an instrument. With more than one, the kid picks how to play when they choose a song. Loog Pro is the 3-string guitar (G B E). Piano is the Akai MPK Mini Play keyboard, plugged in with USB.</div>
         </div>
         ${kidInstruments(/** @type {Kid} */ (k)).some((i) => i !== 'voice') ? html`
         <div class="field">
           <label class="row" style="gap:6px"><input type="checkbox" .checked=${!!k.chords}
-            @change=${(/** @type {Event} */ e) => set({ chords: /** @type {HTMLInputElement} */ (e.target).checked })}>Guitar chords</label>
-          <div class="muted hint">Lets them choose between playing the melody notes and strumming chords (on songs that have chords: the built-in kids' songs and some carols and hymns). Under 6 gets simpler chords (G instead of G7).${kidInstruments(/** @type {Kid} */ (k)).includes('voice') ? " With chords, they can also sing while they strum, on a device with a separate guitar input and mic (Settings → This device)." : ''}</div>
+            @change=${(/** @type {Event} */ e) => set({ chords: /** @type {HTMLInputElement} */ (e.target).checked })}>Chords</label>
+          <div class="muted hint">Lets them choose between playing the melody notes and playing chords (on songs that have chords: the built-in kids' songs and some carols and hymns). Under 6 gets simpler chords (G instead of G7).${kidInstruments(/** @type {Kid} */ (k)).includes('voice') && kidInstruments(/** @type {Kid} */ (k)).some((i) => i === 'guitar' || i === 'loog') ? " With guitar chords, they can also sing while they strum, on a device with a separate guitar input and mic (Settings → This device)." : ''}</div>
         </div>
         <div class="field">
           <label class="row" style="gap:6px"><input type="checkbox" .checked=${k.waitMode ?? k.ageBand === 'little'}
-            @change=${(/** @type {Event} */ e) => set({ waitMode: /** @type {HTMLInputElement} */ (e.target).checked })}>Wait for me (guitar)</label>
+            @change=${(/** @type {Event} */ e) => set({ waitMode: /** @type {HTMLInputElement} */ (e.target).checked })}>Wait for me</label>
           <div class="muted hint">The song stops at each note or chord until they play it. Great for beginners; they can also switch it with ⏯ while playing. Stars earned this way are kept apart from playing in time.</div>
         </div>` : nothing}
         <div class="field"><label>Note names while singing</label>
@@ -508,6 +512,7 @@ export class ParentArea extends LitElement {
         </div>
       </section>
       ${this.renderInputs()}
+      ${this.renderPiano()}
       <section class="card">
         <h3>PIN</h3>
         <div class="row">
@@ -551,6 +556,29 @@ export class ParentArea extends LitElement {
             ? 'To sing and play at once, also pick the singing mic (e.g. the headset) above, so the two can never be the same input.'
             : 'Singing while playing is off on this device: it needs two different inputs.'}</div>
       </section>`;
+  }
+
+  /** The USB piano keyboard: whether this device can see it, and how to set it up. */
+  renderPiano() {
+    const dev = this.device;
+    return html`
+      <section class="card">
+        <h3>🎹 Piano keyboard</h3>
+        <p class="muted hint">For the Akai MPK Mini Play mk3. Connect it with USB and slide the power switch on its back to USB. Keep <b>Internal Sounds</b> on, so the keys play through its own speaker; the app only watches which keys are pressed and doesn't need the microphone. Leave the arpeggiator off. Works in Chrome, Edge and Firefox on a computer and Chrome on Android, but not on iPhones, iPads or in Safari.</p>
+        <div class="row"><button @click=${this.findPiano}>Find the keyboard</button><span class="muted hint" role="status">${this.pianoStatus}</span></div>
+        ${dev.pianoCheckedAt ? html`<div class="row">
+          <button @click=${() => { this.device = updateDeviceSettings({ pianoCheckedAt: undefined }); this.pianoStatus = 'The keyboard check will run before the next piano song.'; }}>Redo the keyboard check</button>
+          <span class="muted hint">Last passed ${new Date(dev.pianoCheckedAt).toLocaleDateString()}</span></div>` : nothing}
+      </section>`;
+  }
+
+  async findPiano() {
+    this.pianoStatus = 'Looking… (if the browser asks, allow MIDI devices)';
+    try {
+      const kb = await MidiKeyboard.open();
+      this.pianoStatus = kb.connected ? `✓ Found ${kb.name}` : 'No keyboard found. Check the cable and the power switch, then try again.';
+      kb.stop();
+    } catch (e) { this.pianoStatus = /** @type {Error} */ (e).message; }
   }
 
   async listInputs() {

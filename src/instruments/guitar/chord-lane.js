@@ -23,7 +23,7 @@ export class ChordLane {
   /**
    * @param {HTMLCanvasElement} canvas
    * @param {Chord[]} chords
-   * @param {{ beat?: number, compact?: boolean, strum?: boolean }} [opts] beat: seconds per beat, for strum ticks. strum: big ticks that light up when strummed in time.
+   * @param {{ beat?: number, compact?: boolean, strum?: boolean, emoji?: string }} [opts] beat: seconds per beat, for strum ticks. strum: big ticks that light up when strummed in time.
    */
   constructor(canvas, chords, opts = {}) {
     this.canvas = canvas;
@@ -125,7 +125,7 @@ export class ChordLane {
     // What the guitar is playing, under the band.
     if (heard?.name && !compact) {
       const size = 26;
-      const label = `🎸 ${prettyChord(heard.name)}`;
+      const label = `${this.opts.emoji ?? '🎸'} ${prettyChord(heard.name)}`;
       ctx.font = `900 ${size}px system-ui, sans-serif`;
       const tw = ctx.measureText(label).width;
       const by = top + bandH + 26;

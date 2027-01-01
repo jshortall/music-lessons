@@ -22,6 +22,8 @@ const KEY = 'music-lessons.device';
  * @property {string} [instrumentInput] Input for guitars, e.g. a USB guitar interface (unset = same as singing).
  * @property {number} [instrumentGate] Instrument input level below which it counts as silence, from the play check.
  * @property {number} [instrumentCheckedAt] When the play check last passed here.
+ * @property {number} [pianoBase] MIDI note the piano keyboard's leftmost key sends (its octave buttons change it).
+ * @property {number} [pianoCheckedAt] When the keyboard check last passed here.
  */
 
 /** @returns {DeviceSettings} */

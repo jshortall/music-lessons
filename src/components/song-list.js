@@ -3,7 +3,7 @@ import { store, StoreController } from '../store';
 import { shared } from '../styles';
 import { routeTo, go } from '../router';
 import { bestStars, defaultPlay, playKey, playLabel, playOptions, lessonPaths, INSTRUMENTS } from '../instruments/play.js';
-import { LESSONS } from '../instruments/guitar/lessons.js';
+import { LESSONS } from '../instruments/lessons.js';
 import { STICKERS, currentStreak } from '../stickers.js';
 import { hasTwoInputs } from '../device.js';
 import { preloadSoundfont } from '../instruments/singing/soundfont.js';
@@ -132,7 +132,7 @@ export class SongList extends LitElement {
           return html`<a class="lesson card ${cls}" href=${play ? routeTo('kid', this.kid.id, 'sing', song.id, playKey(play)) : '#'}
             aria-disabled=${open ? 'false' : 'true'} tabindex=${open ? 0 : -1}>
             <span class="step">${song.lesson?.step}</span>
-            <div class="emoji">${open ? song.emoji ?? '🎸' : '🔒'}</div>
+            <div class="emoji">${open ? song.emoji ?? inst.emoji : '🔒'}</div>
             <div class="title">${song.title}</div>
             <div class="stars">${ok ? html`<span class="tick">✓</span> ${'⭐'.repeat(stars)}` : stars ? '⭐'.repeat(stars) : ''}</div>
           </a>`;

@@ -13,7 +13,7 @@ import { parseSong } from '../singing/songs/notation.js';
  * Listen, then play it back: the app plays each note (🎧, not scored), then the kid plays it.
  * @param {Array<[string, string]>} notes [pitch, name shown]
  */
-const echo = (notes) => notes.flatMap(([pitch, name], i) => [
+export const echo = (notes) => notes.flatMap(([pitch, name], i) => [
   `@${name}=${pitch}:2 ~:1`,
   `${i === notes.length - 1 ? '*' : ''}${name}=${pitch}:3 ~:1`,
 ]);
@@ -66,7 +66,7 @@ const PATHS = {
   ],
 };
 
-/** Every lesson, guitar first, in path order. @type {Song[]} */
+/** Every guitar and Loog lesson, guitar first, in path order. @type {Song[]} */
 export const LESSONS = /** @type {const} */ (['guitar', 'loog']).flatMap((instrument) => PATHS[instrument].map(({ mode, ...src }, i) => parseSong({
   ...src,
   slug: `lesson-${instrument}-${src.slug}`,

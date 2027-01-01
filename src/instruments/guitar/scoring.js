@@ -53,11 +53,23 @@ export function judgeChord(c, target, band) {
 }
 
 /**
- * Collects what's heard while a song plays and scores the chords. Feed it with `add(time, chroma | null)`.
+ * How chords are recognised: by ear (chroma) for guitars; the piano passes its own, which looks at the keys held down.
+ * @template T
+ * @typedef {object} ChordEar
+ * @property {(heard: T, target: string, band: AgeBand) => { credit: number, heard: string | null }} judge
+ * @property {(heard: T) => string | null} name
+ */
+
+/** @type {ChordEar<Float64Array>} */
+export const GUITAR_EAR = { judge: judgeChord, name: (c) => bestChord(c)?.name ?? null };
+
+/**
+ * Collects what's heard while a song plays and scores the chords. Feed it with `add(time, heard | null)`.
  */
 export class ChordScorer {
-  /** @param {Chord[]} chords @param {AgeBand} band */
-  constructor(chords, band) {
+  /** @param {Chord[]} chords @param {AgeBand} band @param {ChordEar<any>} [ear] */
+  constructor(chords, band, ear = GUITAR_EAR) {
+    this.ear = ear;
     this.chords = chords;
     this.band = band;
     this.hit = new Float64Array(chords.length);
@@ -80,7 +92,7 @@ export class ChordScorer {
 
   /**
    * @param {number} t Song time of this sample.
-   * @param {Float64Array | null} c chroma, or null when silent.
+   * @param {any} c What the ear understands (chroma, or keys held), or null when silent.
    * @returns {{ index: number, credit: number, heard: string | null }}
    */
   add(t, c) {
@@ -88,8 +100,8 @@ export class ChordScorer {
     this.lastTime = t;
     const i = this.indexAt(t);
     if (!c) return { index: i, credit: 0, heard: null };
-    if (i < 0) return { index: i, credit: 0, heard: bestChord(c)?.name ?? null };
-    const j = judgeChord(c, this.chords[i].name, this.band);
+    if (i < 0) return { index: i, credit: 0, heard: this.ear.name(c) };
+    const j = this.ear.judge(c, this.chords[i].name, this.band);
     this.played[i] += dt;
     this.hit[i] += dt * j.credit;
     return { index: i, ...j };

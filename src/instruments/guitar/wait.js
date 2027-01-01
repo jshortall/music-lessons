@@ -19,9 +19,13 @@ const SLOW = 3;
  * down to 0.5 after a long wait (finishing always counts for something).
  */
 export class Waiter {
-  /** @param {WaitItem[]} items Sorted by time. */
-  constructor(items) {
+  /**
+   * @param {WaitItem[]} items Sorted by time.
+   * @param {{ hold?: number }} [opts] hold: how long the right sound must last (0 for a piano key: pressing it is enough).
+   */
+  constructor(items, { hold = HOLD } = {}) {
     this.items = items;
+    this.hold = hold;
     /** Credit per item (0 until played). */
     this.credit = new Float64Array(items.length);
     this.index = this.nextFrom(0);
@@ -59,9 +63,10 @@ export class Waiter {
     }
     const i = this.index, item = this.items[i];
     const inWindow = this.waiting || songTime >= item.t - EARLY;
-    if (inWindow && isRight(i)) this.held += dt;
+    const right = inWindow && isRight(i);
+    if (right) this.held += dt;
     else this.held = 0;
-    if (this.held >= HOLD) {
+    if (right && this.held >= this.hold) {
       const waited = this.waiting ? now - this.waitStart : 0;
       this.credit[i] = 1 - 0.5 * Math.min(1, waited / SLOW);
       out.hit = i;

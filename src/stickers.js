@@ -10,7 +10,7 @@ export const STICKERS = [
   { id: 'first-song', emoji: '🎵', name: 'First song', how: 'Finish any song' },
   { id: 'five-stars', emoji: '⭐', name: 'Superstar', how: 'Get 5 stars on a song' },
   { id: 'ten-songs', emoji: '📚', name: 'Ten songs', how: 'Play 10 different songs' },
-  { id: 'every-chord', emoji: '🎸', name: 'Every chord', how: 'Strum every chord in a song' },
+  { id: 'every-chord', emoji: '🎸', name: 'Every chord', how: 'Play every chord in a song' },
   { id: 'first-lesson', emoji: '🎓', name: 'First lesson', how: 'Pass a lesson with 3 stars' },
   { id: 'all-lessons', emoji: '🏆', name: 'Lessons done', how: 'Pass every lesson on an instrument' },
   { id: 'no-waiting', emoji: '🚀', name: 'No waiting', how: 'Get 3 stars without "wait for me" on a song you passed with it' },

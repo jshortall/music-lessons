@@ -32,4 +32,5 @@ syllables were checked against the score's own words where it had them.
 | Good King Wenceslas | Mutopia Project `Anonymous/GoodKingWenceslas` (public domain) |
 | Amazing Grace, Doxology (Old 100th), Holy Holy Holy (Nicaea), Come Thou Fount (Nettleton) | Score in the English Wikipedia article |
 | Guitar and Loog lessons (`src/instruments/guitar/lessons.js`) | Original exercises (open strings, first frets, chord changes, strumming), plus Hot Cross Buns: the standard traditional three-note tune (B A G), in the key used for beginner guitar |
+| Piano lessons (`src/instruments/piano/lessons.js`) | Original exercises (five-finger patterns, chords C, F, G), Hot Cross Buns (E D C), and the main theme of Ode to Joy (Beethoven, public domain), simplified to C position and written from memory rather than a score |
 | Jesus Loves Me | No full score was reachable. The first two phrases match Hymnary.org's incipit; the rest is the standard tune |

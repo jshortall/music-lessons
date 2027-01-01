@@ -51,7 +51,7 @@ Exercises: **Match the Note** (hear a note, sing it back), **Echo Me** (copy sho
 
 ### Guitar and Loog Pro
 
-In a kid's profile, grown-ups tick which instruments they play: **Singing**, **Guitar** and **Loog Pro** (3 strings, G B E), and whether **guitar chords** are allowed. With more than one way to play a song, the kid picks one when they tap it (the last choice is highlighted).
+In a kid's profile, grown-ups tick which instruments they play: **Singing**, **Guitar**, **Loog Pro** (3 strings, G B E) and **Piano**, and whether **chords** are allowed. With more than one way to play a song, the kid picks one when they tap it (the last choice is highlighted).
 
 - **Notes:** the melody on the strings, like tab: each note sits on its string with the fret number and note name. The melody moves to the octave that sits best on the instrument. Plucked notes fade, so a moment on the right note gets full credit.
 - **Chords:** chord blocks scroll by with a tick on each beat, with finger charts for the chord now and the next one. The app listens for which notes ring together (`src/instruments/guitar/chroma.js`) and matches them to the chord. At first the song moves to the key with the easiest chords (e.g. F → G). Under 6 plays plain chords (G for G7). Chords are written into the built-in songs with `[G7]` in the notation; imported songs have none yet.
@@ -60,6 +60,25 @@ In a kid's profile, grown-ups tick which instruments they play: **Singing**, **G
 - **Finger numbers:** chord charts show which finger presses each string (1 pointer … 4 pinkie), and tab notes on frets 1–4 have a gold finger circle.
 - **Wait for me** (⏯ in the top bar; on by default for under 6): the song stops at each note or chord until it's played, then goes on. Stars earned this way are kept apart (`<song>|<play>|wait`). Not for singing.
 - **Lessons:** a short path per instrument at the top of the kid's song list: open strings (echo: the app plays a note, the kid copies it), first fingers, a first tune, first chords and changes, then strumming on the beat (scored on timing, not on the chord). Each opens once the one before has 3 ⭐; songs are never locked.
+
+### Piano (Akai MPK Mini Play mk3)
+
+The 25-key keyboard plugs in with USB (power switch on **USB**) and plays through its own speaker (**Internal Sounds** on). The app reads the key presses over Web MIDI, so it knows exactly which key was pressed and doesn't use the microphone. Needs Chrome, Edge or Firefox on a computer, or Chrome on Android: Safari, iPhones and iPads have no Web MIDI. Other class-compliant MIDI keyboards work too, but the picture shows 25 keys.
+
+- **Notes:** bars fall onto a picture of the keyboard. The key to press turns gold with its finger number (1 = thumb), then green when it's right or orange when it isn't. At first a song moves to the key with the fewest black keys, in the octave that fits.
+- **Scoring:** by when each key is pressed. Every note needs its own press, any octave counts, wrong keys cost a quarter of a note, and how long a key is held isn't scored.
+- **Chords:** hold all the keys of the chord, in any octave or order. Singing while playing isn't offered, because the mic would hear the keyboard's speaker.
+- **First time on a device:** the app asks for the leftmost key, so the picture lines up whatever the octave buttons are set to. If they're pressed later, it follows along. Drum pads are ignored.
+- **Lessons:** C D E, five fingers, a finger walk, Hot Cross Buns, Ode to Joy, the left hand, then the chords C, G and F.
+- Wait for me, line practice, tricky spots, stickers and history work as for guitar.
+
+| Part | Where |
+| --- | --- |
+| Web MIDI input, octave buttons | `src/instruments/piano/midi.js` |
+| Key layout, fingering, easiest key, chord shapes | `src/instruments/piano/keyboard.js` |
+| Scoring key presses and chords | `src/instruments/piano/scoring.js` |
+| Falling notes | `src/instruments/piano/piano-lane.js` |
+| Lessons | `src/instruments/piano/lessons.js` |
 
 For everyone (singing too):
 
